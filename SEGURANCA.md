@@ -2,6 +2,34 @@
 
 Documento vivo. Status: **Fase 1 implementada na branch, aguardando aprovação da matriz de permissões e publicação**. Marcações `[a confirmar]` dependem de decisão ou acesso do responsável.
 
+## 0. Resumo da auditoria (situação atual)
+
+| Item | Problema | Situação |
+|---|---|---|
+| I4 | Código-fonte do servidor baixável (`/server.cjs`, `.map`) | **Corrigido** (404) |
+| B2/D5/D7/B12 | Escrita em `processos` aberta a 7 perfis | **Corrigido**: só master/apoio; contratos só os campos do fluxo |
+| L1 | Dependências vulneráveis | **Parcial**: produção 18 → 8 (críticas 0). Restam Firebase e nodemailer (salto de versão) |
+| I3 | Lista de usuários legível por conta não aprovada | **Corrigido** (exceção: masters ativos; sai após o B3) |
+| M1 | Sem registro de recusas | **Corrigido** (log `acesso_recusado`) |
+| F4 | Senha mínima de 6 | **Corrigido na tela** (8, letra e número); falta a política do projeto no Firebase |
+| B3 | `matriculas` legível sem login | **Em andamento**: rota do servidor no ar; falta a credencial na VPS, testar e fechar a regra |
+| B3 | `busca_publica` pública | **Mantida de propósito** (transparência), por decisão do responsável |
+| F3 | Sem e-mail verificado | Pendente (pode travar usuários antigos) |
+| K1 | CSP só em modo relatório | Pendente (observar relatórios antes de tornar obrigatória) |
+| G3/F5 | Sem App Check nem MFA | Pendente |
+| N1/N2 | Política de privacidade e exclusão de conta | Pendente (definição jurídica) |
+
+### O que depende do responsável (fora do código)
+1. **B3**: criar conta de serviço só de leitura do Firestore, colocar `FIREBASE_SERVICE_ACCOUNT_JSON` no `.env` da VPS, reiniciar, testar login por matrícula e avisar (aí as Rules de `matriculas` fecham).
+2. **Console do Firebase**: ativar a política de senha (F4/F6/F7) e conferir os métodos de login e domínios autorizados.
+3. **Chaves**: restringir as chaves de API no Google Cloud (por domínio/API); **rotacionar** `TOKEN_ROBO` e a senha de app do SMTP quando publicar o novo Apps Script.
+4. **GitHub**: separar os segredos por finalidade e revisar quem tem acesso (G1/K3).
+5. **Alertas (M2)**: definir quem recebe os avisos do log `acesso_recusado`.
+6. Publicar o novo Apps Script do robô e conferir robô/planilhas **antes** de começar a Fase 2 (backup cifrado e leitura das planilhas pelo servidor).
+
+### Como publicar com segurança
+Mudanças vão por Pull Request; o CI roda tipos, lint, testes do app, testes das Rules (emulador) e build; o merge em `main` publica as Rules e faz o deploy. Regras de Firestore podem ser revertidas por novo PR.
+
 ## 1. O que foi corrigido (Fase 1)
 
 | Área | Mudança |
