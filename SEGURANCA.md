@@ -58,6 +58,8 @@ Casos especiais (testados): fiscal do contrato altera só campos de saldo e cria
 - Fase 2: backup cifrado diário no Drive (todas as coleções; retenção 7/4/6; teste de restauração), dependências/Dependabot/`npm audit`, CI/CD (pin de Actions, permissões mínimas), Docker/VPS (usuário não-root, healthcheck, ufw/fail2ban/SSH por chave).
 - Fase 3: App Check, CSP obrigatória, 2FA, monitoramento, LGPD.
 
+- **Log de recusas (M1):** toda resposta 401/403 do servidor grava uma linha JSON (`evento: acesso_recusado`, motivo, rota, uid, IP; sem token, e-mail ou corpo). Ver com `docker logs <contêiner> | grep acesso_recusado`.
+
 ## 4. Variáveis novas (`.env` do servidor)
 
 - `EMAIL_DOMINIOS_PERMITIDOS` — **deixar VAZIO** (decisão: a equipe usa Gmail/Hotmail etc.). Vazio = só recebem e-mail do sistema **usuários ATIVOS cadastrados** (a comparação ignora maiúsculas/minúsculas e espaços); nunca significa "qualquer destinatário" (coberto por teste). Fiscal sem cadastro ativo **não recebe** e-mail: a tela mostra "Destinatário sem cadastro ativo no sistema: <e-mail>…", e a aba "Fiscais e Suplentes" de Gestão de Contratos lista os contratos cujo fiscal não tem cadastro ativo.

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { arquivoUploadPermitido, emailValido, endpointPushPermitido, escaparHtml, nomeSeguro, sanitizarHtmlEmail } from "./seguranca";
+import { arquivoUploadPermitido, emailValido, endpointPushPermitido, escaparHtml, linhaRecusa, nomeSeguro, sanitizarHtmlEmail } from "./seguranca";
 
 describe("seguranca do servidor", () => {
   it("escapa HTML", () => {
@@ -79,5 +79,17 @@ describe("destinatários de e-mail", () => {
   it("falha na consulta ao Firestore nega tudo", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => [] })));
     expect(await destinatariosNaoAutorizados(["maria@gmail.com"], "t")).toEqual(["maria@gmail.com"]);
+  });
+});
+
+describe("linhaRecusa (log de acesso recusado)", () => {
+  it("registra rota, motivo, uid e ip, sem token nem query string", () => {
+    const linha = linhaRecusa({ method: "POST", path: "/api/send-email", ip: "1.2.3.4" } as never, 403, "perfil_sem_permissao", "uid1");
+    const obj = JSON.parse(linha);
+    expect(obj).toMatchObject({ evento: "acesso_recusado", status: 403, motivo: "perfil_sem_permissao", metodo: "POST", rota: "/api/send-email", uid: "uid1", ip: "1.2.3.4" });
+    expect(linha).not.toMatch(/token|Bearer|senha/i);
+  });
+  it("sem uid grava null", () => {
+    expect(JSON.parse(linhaRecusa({ method: "GET", path: "/x", ip: undefined } as never, 401, "sem_token")).uid).toBeNull();
   });
 });

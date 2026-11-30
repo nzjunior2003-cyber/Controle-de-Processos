@@ -109,16 +109,44 @@ interface OpcoesAutenticacao {
 }
 
 /** Middleware único: token válido + usuário ativo + perfil permitido. */
+/**
+ * Linha de log (JSON) de uma recusa 401/403, para investigar tentativas de abuso.
+ * Nunca inclui token, e-mail, corpo nem query string: só quando, onde, por quê,
+ * quem (uid, se o token era válido) e de qual IP.
+ */
+export function linhaRecusa(
+  req: Pick<Request, "method" | "path" | "ip">,
+  status: 401 | 403,
+  motivo: string,
+  uid?: string,
+): string {
+  return JSON.stringify({
+    evento: "acesso_recusado",
+    em: new Date().toISOString(),
+    status,
+    motivo,
+    metodo: req.method,
+    rota: String(req.path).slice(0, 120),
+    uid: uid ?? null,
+    ip: req.ip ?? null,
+  });
+}
+
 export function exigirUsuario(opcoes: OpcoesAutenticacao = {}): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const cabecalho = req.headers.authorization ?? "";
     const idToken = cabecalho.startsWith("Bearer ") ? cabecalho.slice(7).trim() : "";
     const usuario = idToken ? await carregarUsuario(idToken) : null;
-    if (!usuario) return res.status(401).json({ error: "Não autenticado." });
+    if (!usuario) {
+      console.warn(linhaRecusa(req, 401, idToken ? "token_invalido" : "sem_token"));
+      return res.status(401).json({ error: "Não autenticado." });
+    }
     if (!opcoes.permitirInativo && !usuario.ativo) {
+      console.warn(linhaRecusa(req, 403, "usuario_inativo", usuario.uid));
       return res.status(403).json({ error: "Acesso não autorizado." });
     }
     if (opcoes.perfis && (!usuario.perfil || !opcoes.perfis.includes(usuario.perfil))) {
+      console.warn(linhaRecusa(req, 403, "perfil_sem_permissao", usuario.uid));
       return res.status(403).json({ error: "Acesso não autorizado." });
     }
     req.usuario = usuario;
