@@ -41,10 +41,13 @@ service cloud.firestore {
     }
 
     match /usuarios/{usuarioId} {
-      // Qualquer usuário autenticado lê a lista (nomes/fiscais aparecem nas telas);
-      // o próprio usuário sempre consegue ler seu documento para saber se foi aprovado.
-      // [a confirmar] Restringir a leitura (ver SEGURANCA.md) fica para depois, com aviso.
-      allow read: if autenticado();
+      // Usuário ATIVO lê a lista (nomes/fiscais aparecem nas telas). Conta ainda
+      // não aprovada lê só o próprio documento (para saber se foi aprovada) e os
+      // documentos dos masters ativos (o servidor precisa deles para avisá-los do
+      // pedido de acesso). Nada além disso.
+      allow read: if ativo()
+        || (autenticado() && request.auth.uid == usuarioId)
+        || (autenticado() && resource.data.perfil == 'master' && resource.data.ativo == true);
 
       // Autocadastro ("Solicitar acesso"): só o próprio UID, sempre INATIVO,
       // sempre perfil `fiscal` (o master muda o perfil ao aprovar), com o

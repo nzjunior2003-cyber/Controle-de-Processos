@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, getDocs, collection, setDoc, updateDoc, setLogLevel } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, getDocs, collection, query, where, setDoc, updateDoc, setLogLevel } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { MATRIZ, PERFIS } from './matriz';
 
@@ -21,6 +21,7 @@ beforeAll(async () => {
       await setDoc(doc(db, 'usuarios', uid(p)), { nome: p, email: emailDe(p), perfil: p, ativo: true, setor_id: '1', unidadeDemandante: 'UNID_A' });
     }
     await setDoc(doc(db, 'usuarios', 'u_inativo'), { nome: 'x', email: 'inativo@teste.com', perfil: 'master', ativo: false, setor_id: '1' });
+    await setDoc(doc(db, 'usuarios', 'u_pendente'), { nome: 'p', email: 'pendente@teste.com', perfil: 'fiscal', ativo: false, setor_id: '1' });
     for (const c of Object.keys(MATRIZ)) {
       await setDoc(doc(db, c, 'existente'), { teste: true, excluido: false, contratoId: 'c1', fiscalEmail: emailDe('fiscal') });
       await setDoc(doc(db, c, 'apagavel'), { teste: true });
@@ -51,6 +52,30 @@ describe('matriz perfil × coleção (gerada de matriz.ts)', () => {
       }
     }
   }
+});
+
+describe('leitura de usuarios por conta ainda não aprovada', () => {
+  const pendente = () => env.authenticatedContext('u_pendente', { email: 'pendente@teste.com' }).firestore();
+  it('lê o próprio documento', async () => {
+    await assertSucceeds(getDoc(doc(pendente(), 'usuarios', 'u_pendente')));
+  });
+  it('não lê o documento de outro usuário comum nem lista a coleção', async () => {
+    await assertFails(getDoc(doc(pendente(), 'usuarios', uid('fiscal'))));
+    await assertFails(getDocs(collection(pendente(), 'usuarios')));
+  });
+  it('lê o documento de um master ativo e a consulta "masters ativos" (aviso de pedido de acesso)', async () => {
+    await assertSucceeds(getDoc(doc(pendente(), 'usuarios', uid('master'))));
+    await assertSucceeds(getDocs(query(collection(pendente(), 'usuarios'), where('perfil', '==', 'master'), where('ativo', '==', true))));
+  });
+  it('não lê master inativo', async () => {
+    await assertFails(getDoc(doc(pendente(), 'usuarios', 'u_inativo')));
+  });
+  it('anônimo não lê usuarios', async () => {
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'usuarios', uid('master'))));
+  });
+  it('usuário ativo de qualquer perfil lê a lista', async () => {
+    for (const p of PERFIS) await assertSucceeds(getDocs(collection(como(p), 'usuarios')));
+  });
 });
 
 describe('sem sessão e usuário inativo', () => {
