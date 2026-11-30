@@ -34,6 +34,13 @@ export default function Header({ sidebarOpen, setSidebarOpen }: HeaderProps) {
             <span className="text-xl font-bold tracking-wide leading-tight hidden sm:block">CBMPA - Controle de Processos</span>
             <span className="text-xl font-bold tracking-wide leading-tight sm:hidden">CBMPA</span>
             <span className="text-xs font-semibold text-red-200 uppercase tracking-wider mt-0.5 hidden sm:block">Departamento Geral de Administração</span>
+            <span
+              className="text-[11px] text-red-200 mt-0.5"
+              title={`Versão ${__APP_VERSAO__} — gerada em ${__APP_BUILD__}`}
+              data-testid="versao-sistema"
+            >
+              Versão {__APP_VERSAO__} · {__APP_BUILD__}
+            </span>
           </div>
         </div>
         

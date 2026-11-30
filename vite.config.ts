@@ -3,9 +3,19 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {readFileSync} from 'fs';
+
+const pacote = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')) as {version: string};
+
+// Versão mostrada na tela: número do package.json + data do build.
+const DATA_BUILD = new Date().toLocaleDateString('pt-BR', {timeZone: 'America/Belem'});
 
 export default defineConfig(() => {
   return {
+    define: {
+      __APP_VERSAO__: JSON.stringify(pacote.version),
+      __APP_BUILD__: JSON.stringify(DATA_BUILD),
+    },
     plugins: [
       react(),
       tailwindcss(),
