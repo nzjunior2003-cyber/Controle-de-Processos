@@ -386,6 +386,30 @@ function normalizarMf(mf: string): string {
   return mf.trim().toLowerCase().replace(/\s+/g, '');
 }
 
+/**
+ * MF -> e-mail para o login. Pede ao servidor (que consulta o banco com
+ * credencial própria, com limite de tentativas). Se o servidor ainda não estiver
+ * configurado para isso (503/rede), cai na leitura direta antiga — assim o login
+ * não quebra durante a transição; quando as Rules fecharem, só o servidor vale.
+ */
+async function resolverEmailDaMatricula(db: ReturnType<typeof requireDb>, mf: string): Promise<string> {
+  try {
+    const resp = await fetch('/api/login/matricula', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ matricula: mf }),
+    });
+    if (resp.ok) return ((await resp.json()) as { email: string }).email;
+    if (resp.status === 404) throw new Error(ERRO_MATRICULA_NAO_ENCONTRADA);
+    if (resp.status === 429) throw new Error('Muitas tentativas. Aguarde alguns minutos e tente de novo.');
+  } catch (erro) {
+    if (erro instanceof Error && (erro.message === ERRO_MATRICULA_NAO_ENCONTRADA || erro.message.startsWith('Muitas'))) throw erro;
+  }
+  const snap = await getDoc(doc(db, 'matriculas', normalizarMf(mf)));
+  if (!snap.exists()) throw new Error(ERRO_MATRICULA_NAO_ENCONTRADA);
+  return (snap.data() as { email: string }).email;
+}
+
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
   const [perfil, setPerfil] = useState<Usuario | null>(null);
@@ -523,11 +547,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         // `matriculas` (MF -> e-mail), gravada no primeiro acesso por
         // matrícula (ver solicitarAcesso).
         if (email && !email.includes('@')) {
-          const matriculaSnap = await getDoc(doc(db, 'matriculas', normalizarMf(email)));
-          if (!matriculaSnap.exists()) {
-            throw new Error(ERRO_MATRICULA_NAO_ENCONTRADA);
-          }
-          emailParaEntrar = (matriculaSnap.data() as { email: string }).email;
+          emailParaEntrar = await resolverEmailDaMatricula(db, email);
         }
 
         const credencial = await signInWithEmailAndPassword(auth, emailParaEntrar, senha ?? '');

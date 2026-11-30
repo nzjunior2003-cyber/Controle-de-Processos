@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import nodemailer from "nodemailer";
 import multer from "multer";
 import { google } from "googleapis";
+import { resolverEmailPorMatricula } from "./server/matricula";
 import dotenv from "dotenv";
 import webpush from "web-push";
 import helmet from "helmet";
@@ -304,6 +305,11 @@ async function startServer() {
     windowMs: 60 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false,
     message: { error: "Muitas requisições. Tente novamente mais tarde." },
   });
+  // Login por matrícula: poucas tentativas por IP (evita listar e-mails varrendo matrículas).
+  const limiteMatricula = rateLimit({
+    windowMs: 10 * 60_000, limit: 10, standardHeaders: true, legacyHeaders: false,
+    message: { error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." },
+  });
   app.use("/api", limiteGeral);
 
   app.get("/api/health", (req, res) => {
@@ -312,6 +318,21 @@ async function startServer() {
 
   // E-mail do Painel de Alertas. Destinatário: usuário ativo cadastrado ou
   // domínio autorizado (EMAIL_DOMINIOS_PERMITIDOS). HTML é sanitizado.
+  // Público de propósito (é antes do login), mas com limite por IP e sem listar nada.
+  app.post("/api/login/matricula", limiteMatricula, async (req, res) => {
+    try {
+      const mf = typeof req.body?.matricula === "string" ? req.body.matricula : "";
+      if (!mf || mf.length > 40) return res.status(400).json({ error: "Matrícula inválida." });
+      const email = await resolverEmailPorMatricula(mf);
+      if (email === undefined) return res.status(503).json({ error: "indisponivel" });
+      if (!email) return res.status(404).json({ error: "nao_encontrada" });
+      return res.json({ email });
+    } catch (error) {
+      console.error("Erro ao resolver matrícula:", error);
+      res.status(500).json({ error: "Falha ao consultar a matrícula." });
+    }
+  });
+
   app.post("/api/send-email", limiteEnvios, exigirUsuario(), async (req, res) => {
     try {
       const parsed = emailSchema.safeParse(req.body);
