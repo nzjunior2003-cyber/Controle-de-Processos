@@ -117,7 +117,7 @@ export function mensagemErroAuth(erro: unknown): string {
     case 'auth/email-already-in-use':
       return 'Já existe uma conta com este e-mail.';
     case 'auth/weak-password':
-      return 'A senha é muito fraca. Use pelo menos 6 caracteres.';
+      return 'A senha é muito fraca. Use pelo menos 8 caracteres, com letras e números.';
     case 'auth/network-request-failed':
       return 'Falha de rede ao contatar o Firebase. Verifique sua conexão.';
     case 'auth/operation-not-allowed':
