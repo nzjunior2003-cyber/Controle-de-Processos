@@ -10,6 +10,7 @@ import {
   type Militar,
 } from '../lib/militares';
 import FormField from './ui/FormField';
+import { validarSenhaNova } from '../lib/senha';
 
 type ModalView = 'login' | 'completarCadastro' | 'solicitar' | 'esqueci';
 
@@ -101,8 +102,9 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setErro(null);
 
-    if (newSenha.length < 6) {
-      setErro('A senha deve ter pelo menos 6 caracteres.');
+    const erroSenha = validarSenhaNova(newSenha);
+    if (erroSenha) {
+      setErro(erroSenha);
       return;
     }
     if (newSenha !== confirmSenha) {
@@ -212,7 +214,7 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
               placeholder="usuario@email.com ou sua matrícula"
             />
             <p className="-mt-4 text-xs text-gray-500">
-              Primeiro acesso? Digite sua matrícula, uma senha qualquer (mín. 6 caracteres) e
+              Primeiro acesso? Digite sua matrícula, uma senha (mín. 8, com letras e números) e
               clique em Entrar — se encontrarmos sua matrícula no efetivo, você vai direto pra
               completar o cadastro.
             </p>
@@ -319,11 +321,11 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
             />
             <div className="grid grid-cols-2 gap-4">
               <FormField
-                label="Senha (mín. 6)"
+                label="Senha (mín. 8, letras e números)"
                 icon={Lock}
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={newSenha}
                 onChange={(e) => setNewSenha(e.target.value)}
                 placeholder="••••••"
@@ -333,7 +335,7 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
                 icon={Lock}
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={confirmSenha}
                 onChange={(e) => setConfirmSenha(e.target.value)}
                 placeholder="••••••"
@@ -417,11 +419,11 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
             />
             <div className="grid grid-cols-2 gap-4">
               <FormField
-                label="Senha (mín. 6)"
+                label="Senha (mín. 8, letras e números)"
                 icon={Lock}
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={newSenha}
                 onChange={(e) => setNewSenha(e.target.value)}
                 placeholder="••••••"
@@ -431,7 +433,7 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
                 icon={Lock}
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={confirmSenha}
                 onChange={(e) => setConfirmSenha(e.target.value)}
                 placeholder="••••••"

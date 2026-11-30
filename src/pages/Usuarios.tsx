@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { Search, UserPlus, Shield, Info, Edit2, X, Trash2 } from 'lucide-react';
 import { PERFIL_LABELS, Perfil, Usuario } from '../types';
 import { OPCOES_UNIDADE_DEMANDANTE } from '../lib/planilhaProcessos';
+import { validarSenhaNova } from '../lib/senha';
 
 export default function Usuarios() {
   const { usuarios, setores, updateUsuario, deleteUsuario, usuarioAtual, addUsuario } = useApp();
@@ -81,6 +82,11 @@ export default function Usuarios() {
     const { nome, email, senha, perfil, setor_id, ativo, mf, unidadeDemandante } = novoUsuarioForm;
     if (!nome || !email || !senha) {
       alert("Preencha todos os campos obrigatórios.");
+      return;
+    }
+    const erroSenha = validarSenhaNova(senha);
+    if (erroSenha) {
+      alert(erroSenha);
       return;
     }
 
@@ -386,7 +392,7 @@ export default function Usuarios() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Senha Inicial (Mín: 6 caracteres)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Senha Inicial (mín. 8, com letras e números)</label>
                 <input
                   type="password"
                   required
