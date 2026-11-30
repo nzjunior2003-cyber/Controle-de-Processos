@@ -11,7 +11,6 @@ export const PERFIS = [
 export type PerfilTeste = (typeof PERFIS)[number];
 
 const TODOS: PerfilTeste[] = [...PERFIS];
-const DIRETORIA: PerfilTeste[] = ['dga', 'dal', 'df', 'dca', 'bm4'];
 
 export interface Permissoes {
   ler: PerfilTeste[];
