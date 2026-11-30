@@ -11,8 +11,6 @@ export const PERFIS = [
 export type PerfilTeste = (typeof PERFIS)[number];
 
 const TODOS: PerfilTeste[] = [...PERFIS];
-const DIRETORIA: PerfilTeste[] = ['dga', 'dal', 'df', 'dca', 'bm4'];
-const OPERACIONAL = TODOS.filter((p) => !DIRETORIA.includes(p));
 
 export interface Permissoes {
   ler: PerfilTeste[];
@@ -26,11 +24,11 @@ const so = (perfis: PerfilTeste[], ler: PerfilTeste[] = TODOS): Permissoes => ({
 });
 
 export const MATRIZ: Record<string, Permissoes> = {
-  processos: { ler: TODOS, criar: OPERACIONAL, editar: OPERACIONAL, apagar: ['master'] },
-  movimentacoes: so(OPERACIONAL),
-  estadas_processo: so(OPERACIONAL),
-  alertas: so(OPERACIONAL),
-  pareceres: so(OPERACIONAL),
+  processos: { ler: TODOS, criar: ['master', 'apoio'], editar: ['master', 'apoio'], apagar: ['master'] },
+  movimentacoes: so(['master', 'apoio']),
+  estadas_processo: so(['master', 'apoio']),
+  alertas: so(['master', 'apoio']),
+  pareceres: so(['master', 'apoio']),
   pcas: so(['master', 'bm4']),
   contratos: { ler: TODOS, criar: ['master', 'contratos', 'gestao'], editar: ['master', 'contratos', 'gestao'], apagar: ['master'] },
   execucoes: so(['master', 'contratos', 'gestao']),

@@ -575,6 +575,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    // Segurança: o pacote do servidor (e seu mapa com o código-fonte) fica em
+    // dist/ junto do site; não pode ser baixado pela internet.
+    app.get(/^\/server\.cjs(\.map)?$/, (_req, res) => res.sendStatus(404));
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

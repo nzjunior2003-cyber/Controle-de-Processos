@@ -10,3 +10,6 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_MEASUREMENT_ID?: string;
   readonly VITE_VAPID_PUBLIC_KEY?: string;
 }
+
+declare const __APP_VERSAO__: string;
+declare const __APP_BUILD__: string;

@@ -130,24 +130,24 @@ service cloud.firestore {
     // administrativos; apagar de vez (delete) só o master.
     match /processos/{documento} {
       allow read: if ativo();
-      allow create: if ativo() && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4'])
-        && criacaoFluxoOk();
-      allow update: if ativo()
-        && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4'])
-        && (
-          request.resource.data.get('excluido', false) == resource.data.get('excluido', false)
-          || perfilDoc().perfil in ['master', 'contratos', 'apoio']
-        )
-        && atualizacaoFluxoOk();
+      // Só Apoio e Master criam/editam processos (é o que as telas já permitem).
+      allow create: if ativo() && perfilDoc().perfil in ['master', 'apoio'] && criacaoFluxoOk();
+      allow update: if ativo() && atualizacaoFluxoOk() && (
+          perfilDoc().perfil in ['master', 'apoio']
+          // Contratos: só os campos do fluxo de compras (e rito/exclusão lógica já previstos).
+          || (perfilDoc().perfil == 'contratos'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                   camposFluxo().concat(['rito_processual', 'atualizado_em', 'excluido', 'excluido_em', 'excluido_por'])))
+        );
       allow delete: if master();
     }
     match /movimentacoes/{documento} {
       allow read: if ativo();
-      allow write: if ativo() && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4']);
+      allow write: if ativo() && perfilDoc().perfil in ['master', 'apoio'];
     }
     match /estadas_processo/{documento} {
       allow read: if ativo();
-      allow write: if ativo() && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4']);
+      allow write: if ativo() && perfilDoc().perfil in ['master', 'apoio'];
     }
     match /pcas/{documento} {
       allow read: if ativo();
@@ -155,11 +155,11 @@ service cloud.firestore {
     }
     match /alertas/{documento} {
       allow read: if ativo();
-      allow write: if ativo() && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4']);
+      allow write: if ativo() && perfilDoc().perfil in ['master', 'apoio'];
     }
     match /pareceres/{documento} {
       allow read: if ativo();
-      allow write: if ativo() && !(perfilDoc().perfil in ['dga', 'dal', 'df', 'dca', 'bm4']);
+      allow write: if ativo() && perfilDoc().perfil in ['master', 'apoio'];
     }
     match /contratos/{documento} {
       allow read: if ativo();

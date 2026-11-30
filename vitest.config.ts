@@ -6,6 +6,7 @@ export default defineConfig({
   // two copies), which trips up structural type-checking here even though it
   // works fine at runtime.
   plugins: [react() as any],
+  define: { __APP_VERSAO__: JSON.stringify('teste'), __APP_BUILD__: JSON.stringify('01/01/2026') },
   test: {
     globals: true,
     environment: 'jsdom',

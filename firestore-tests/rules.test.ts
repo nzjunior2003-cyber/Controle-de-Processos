@@ -234,14 +234,26 @@ describe('processos: campos do fluxo de compras', () => {
     await assertFails(updateDoc(doc(como('apoio'), 'processos', 'existente'), { haveraFaseExterna: 'sim' }));
     await assertSucceeds(updateDoc(doc(como('apoio'), 'processos', 'existente'), { ritoProcessual: 'concorrencia' }));
   });
-  it('perfis sem permissão continuam editando os demais campos do processo', async () => {
-    await assertSucceeds(updateDoc(doc(como('fiscal'), 'processos', 'existente'), { observacao: `x${Math.random()}` }));
+  it('só apoio e master editam os demais campos do processo; os outros setores só leem', async () => {
+    const editar = (p: string) => updateDoc(doc(como(p), 'processos', 'existente'), { observacao: `x${Math.random()}` });
+    await assertSucceeds(editar('apoio'));
+    await assertSucceeds(editar('master'));
+    for (const p of ['contratos', 'gestao', 'fiscal', 'financeiro', 'demandante', 'dga', 'dal', 'df', 'dca', 'bm4']) {
+      await assertFails(editar(p));
+    }
   });
-  it('criar processo já com campos do fluxo: só os perfis permitidos', async () => {
+  it('contratos só altera campos do fluxo (não o objeto do processo)', async () => {
+    await assertFails(updateDoc(doc(como('contratos'), 'processos', 'existente'), { objeto: 'outro' }));
+    await assertSucceeds(updateDoc(doc(como('contratos'), 'processos', 'existente'), { necessitaDotacao: true, atualizado_em: 'x' }));
+  });
+  it('criar processo: só apoio e master (com ou sem campos do fluxo)', async () => {
     await assertSucceeds(setDoc(doc(como('apoio'), 'processos', 'novo_fluxo_ok'), { ritoProcessual: 'pregao' }));
     await assertFails(setDoc(doc(como('fiscal'), 'processos', 'novo_fluxo_fiscal'), { ritoProcessual: 'pregao' }));
     await assertFails(setDoc(doc(como('apoio'), 'processos', 'novo_fluxo_ruim'), { ritoProcessual: 'xxx' }));
-    await assertSucceeds(setDoc(doc(como('fiscal'), 'processos', 'novo_sem_fluxo'), { numero_processo: 'x' }));
+    await assertSucceeds(setDoc(doc(como('master'), 'processos', 'novo_sem_fluxo'), { numero_processo: 'x' }));
+    for (const p of ['contratos', 'gestao', 'fiscal', 'financeiro', 'demandante']) {
+      await assertFails(setDoc(doc(como(p), 'processos', `novo_${p}`), { numero_processo: 'x' }));
+    }
   });
 });
 
