@@ -52,7 +52,7 @@ Casos especiais (testados): fiscal do contrato altera só campos de saldo e cria
 
 ## 3. Pendente / decisão do responsável
 
-- `[a confirmar]` Restringir leitura de `usuarios`, exigir e-mail verificado, App Check, porta 3001 — **não aplicados** (podem travar usuários); só com aviso.
+- `usuarios`: leitura só por usuário **ativo**; conta não aprovada lê o próprio documento e os masters ativos (necessário ao aviso de pedido de acesso; sai quando o servidor usar a credencial de serviço). `[a confirmar]` Exigir e-mail verificado, App Check, porta 3001 — **não aplicados** (podem travar usuários); só com aviso.
 - Leitura de `push_subscriptions` por qualquer ativo (necessária hoje para o disparo de push) — Fase 2: mover o disparo para o servidor.
 - `logs_acesso` continua com criação pública (necessário para registrar logins falhos); limitado por formato/tamanho.
 - Fase 2: backup cifrado diário no Drive (todas as coleções; retenção 7/4/6; teste de restauração), dependências/Dependabot/`npm audit`, CI/CD (pin de Actions, permissões mínimas), Docker/VPS (usuário não-root, healthcheck, ufw/fail2ban/SSH por chave).
