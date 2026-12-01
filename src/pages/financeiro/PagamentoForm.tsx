@@ -24,7 +24,6 @@ import {
   reforcoNecessario,
   registrarAndamento,
   saldoDoExercicio,
-  somaDocumentos,
   statusDoPagamento,
   totaisPorMes,
   valorAPagarDoContrato,
@@ -56,6 +55,11 @@ interface LinhaDocumento {
   valor: string;
   execucaoId: string;
 }
+/** Soma dos valores digitados nas NFs (vazio quando nenhuma tem valor). */
+const somarNfs = (lista: { valor: string }[]): string => {
+  const soma = Math.round(lista.reduce((acc, d) => acc + (paraNumero(d.valor) ?? 0), 0) * 100) / 100;
+  return soma > 0 ? String(soma) : '';
+};
 interface LinhaImposto {
   nome: string;
   base: string;
@@ -118,6 +122,8 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       : [{ tipo: 'NF', numero: '', valor: '', execucaoId: '' }],
   );
   const [valorTotal, setValorTotal] = useState(pagamento ? numeroOuVazio(valorDoPagamento(pagamento)) : '');
+  // Um valor só para a fatura (caso comum) ou o valor de cada NF (o total vira a soma).
+  const [valorPorNf, setValorPorNf] = useState(pagamento ? (pagamento.documentos ?? []).some((d) => d.valor !== undefined) : false);
   const [empenhoIds, setEmpenhoIds] = useState<string[]>(pagamento?.empenhoIds ?? []);
   const [ordens, setOrdens] = useState<LinhaOb[]>(
     pagamento?.ordensBancarias?.map((o) => ({ numero: o.numero, documento: o.documento ?? '', valor: numeroOuVazio(o.valor), data: paraDataInput(o.data) })) ??
@@ -262,8 +268,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       ...(l.contaContabil.trim() ? { contaContabil: l.contaContabil.trim() } : {}),
     }));
   const documentosParaValidar = documentos.map((d) => ({ tipo: d.tipo, numero: d.numero, valor: paraNumero(d.valor) }));
-  const diferenca = diferencaDocumentos({ valorTotal: paraNumero(valorTotal), documentos: documentosParaValidar });
-  const somaNfs = somaDocumentos({ documentos: documentosParaValidar });
+  const diferenca = valorPorNf ? diferencaDocumentos({ valorTotal: paraNumero(valorTotal), documentos: documentosParaValidar }) : null;
 
   const saldoNe = useMemo(
     () => saldoDoExercicio(contratoId, exercicio, empenhos, pagamentos.filter((p) => p.id !== id)),
@@ -284,20 +289,25 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
     ? valorAPagarDoContrato(contratoId, execucoes, pagamentos.filter((p) => p.id !== id))
     : 0;
   const incluirNf = (x: ExecucaoContrato) => {
-    // Valor da fatura ainda vazio: já assume o da NF incluída (dá para mudar depois).
-    setValorTotal((atual) => (atual.trim() === '' ? String(x.valor) : atual));
-    setDocumentos((anterior) =>
-      anterior.some((d) => d.execucaoId === x.id)
-        ? anterior
-        : [
-            ...anterior.filter((d) => d.numero.trim() !== '' || d.execucaoId),
-            { tipo: 'NF', numero: x.nf, valor: String(x.valor), execucaoId: x.id },
-          ],
-    );
+    if (documentos.some((d) => d.execucaoId === x.id)) return;
+    const novos = [
+      ...documentos.filter((d) => d.numero.trim() !== '' || d.execucaoId),
+      { tipo: 'NF' as const, numero: x.nf, valor: String(x.valor), execucaoId: x.id },
+    ];
+    setDocumentos(novos);
+    // A NF do fiscal já tem valor: passa a valer o valor de cada NF e o total é a soma
+    // (só se todas as NFs informadas têm valor; senão o total digitado é preservado).
+    if (novos.filter((d) => d.numero.trim() !== '').every((d) => d.valor.trim() !== '')) {
+      setValorPorNf(true);
+      setValorTotal(somarNfs(novos));
+    }
   };
 
-  const atualizarDocumento = (indice: number, mudanca: Partial<LinhaDocumento>) =>
-    setDocumentos((anterior) => anterior.map((d, i) => (i === indice ? { ...d, ...mudanca } : d)));
+  const atualizarDocumento = (indice: number, mudanca: Partial<LinhaDocumento>) => {
+    const novos = documentos.map((d, i) => (i === indice ? { ...d, ...mudanca } : d));
+    setDocumentos(novos);
+    if (valorPorNf && mudanca.valor !== undefined) setValorTotal(somarNfs(novos));
+  };
 
   const atualizarOb = (indice: number, mudanca: Partial<LinhaOb>) =>
     setOrdens((anterior) => anterior.map((o, i) => (i === indice ? { ...o, ...mudanca } : o)));
@@ -330,7 +340,11 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contratoId || !competencia || valorTotal === '') return;
+    if (!contratoId || !competencia) return;
+    if (valorTotal === '') {
+      alert('Informe o valor da fatura (ou o valor de cada NF).');
+      return;
+    }
 
     setSalvando(true);
     try {
@@ -338,7 +352,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       const documentosLimpos: DocumentoPagamento[] = documentos
         .filter((d) => d.numero.trim() !== '')
         .map((d) => {
-          const valor = paraNumero(d.valor);
+          const valor = valorPorNf ? paraNumero(d.valor) : undefined;
           return {
             tipo: d.tipo,
             numero: d.numero.trim(),
@@ -520,12 +534,18 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
               <label htmlFor="valorTotal" className="block text-sm font-medium text-gray-700">
                 Valor da fatura (R$) <span className="text-red-500">*</span>
               </label>
-              <input type="number" id="valorTotal" required step="0.01" min="0" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} className={CLASSE_INPUT} />
-              {documentos.length > 0 && somaNfs > 0 && (
-                <button type="button" onClick={() => setValorTotal(String(Math.round(somaNfs * 100) / 100))} className="mt-1 text-xs text-red-700 hover:underline">
-                  Usar a soma das NFs ({formatarMoeda(somaNfs)})
-                </button>
-              )}
+              <input
+                type="number"
+                id="valorTotal"
+                required
+                step="0.01"
+                min="0"
+                value={valorTotal}
+                readOnly={valorPorNf}
+                onChange={(e) => setValorTotal(e.target.value)}
+                className={`${CLASSE_INPUT}${valorPorNf ? ' bg-gray-50 text-gray-600' : ''}`}
+              />
+              {valorPorNf && <p className="mt-1 text-xs text-gray-500">Soma dos valores das NFs.</p>}
             </div>
             {diferenca !== null && diferenca !== 0 && (
               <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 col-span-full">
@@ -537,6 +557,10 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
 
           <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between mb-2">
             <h3 className="text-sm font-semibold text-gray-900">NF / Fatura e valor</h3>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={() => setValorPorNf((v) => !v)} className="text-xs font-medium text-gray-600 hover:text-red-700 hover:underline">
+                {valorPorNf ? 'Usar um valor só para a fatura' : 'Informar o valor de cada NF'}
+              </button>
             <button
               type="button"
               onClick={() => setDocumentos((anterior) => [...anterior, { tipo: 'NF', numero: '', valor: '', execucaoId: '' }])}
@@ -544,6 +568,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
             >
               <PlusCircle className="h-4 w-4 mr-1" /> Adicionar NF
             </button>
+            </div>
           </div>
           {documentos.length === 0 && (
             <p className="text-sm text-gray-500">Informe a NF/Fatura. Uma fatura pode reunir várias NFs sob o mesmo PAE.</p>
@@ -559,9 +584,11 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                 <div className="w-48">
                   <input type="text" value={d.numero} onChange={(e) => atualizarDocumento(i, { numero: e.target.value })} className={CLASSE_INPUT_LINHA} placeholder="Nº" aria-label="Número do documento" />
                 </div>
-                <div className="w-36">
-                  <input type="number" step="0.01" min="0" value={d.valor} onChange={(e) => atualizarDocumento(i, { valor: e.target.value })} className={CLASSE_INPUT_LINHA} placeholder="Valor (R$)" aria-label="Valor do documento" />
-                </div>
+                {valorPorNf && (
+                  <div className="w-36">
+                    <input type="number" step="0.01" min="0" value={d.valor} onChange={(e) => atualizarDocumento(i, { valor: e.target.value })} className={CLASSE_INPUT_LINHA} placeholder="Valor (R$)" aria-label="Valor do documento" />
+                  </div>
+                )}
                 <button type="button" onClick={() => setDocumentos((anterior) => anterior.filter((_, idx) => idx !== i))} className="p-1.5 text-gray-400 hover:text-red-600" title="Remover">
                   <X className="h-4 w-4" />
                 </button>

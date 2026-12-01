@@ -141,8 +141,54 @@ describe('PagamentoForm (novo pagamento)', () => {
     expect(screen.getByText(/Aguardando pagamento — NF\/Fatura já lançada pelo fiscal \(1\)/)).toBeTruthy();
     fireEvent.click(screen.getByText('incluir'));
     expect((screen.getByLabelText('Número do documento') as HTMLInputElement).value).toBe('150999');
+    expect((screen.getByLabelText('Valor do documento') as HTMLInputElement).value).toBe('1234.5');
     expect((screen.getByLabelText(/Valor da fatura/) as HTMLInputElement).value).toBe('1234.5');
     expect(screen.getByText('incluída')).toBeTruthy();
+  });
+
+  it('valor da fatura aparece uma vez só: a NF não pede valor, a menos que se escolha informar por NF', () => {
+    montar();
+    expect(screen.queryByLabelText('Valor do documento')).toBeNull();
+    const total = screen.getByLabelText(/Valor da fatura/) as HTMLInputElement;
+    expect(total.readOnly).toBe(false);
+    fireEvent.change(total, { target: { value: '500' } });
+    expect(total.value).toBe('500');
+  });
+
+  it('informar o valor de cada NF: o total vira a soma (somente leitura) e dá para voltar a um valor só', () => {
+    montar();
+    fireEvent.click(screen.getByText('Informar o valor de cada NF'));
+    const total = screen.getByLabelText(/Valor da fatura/) as HTMLInputElement;
+    expect(total.readOnly).toBe(true);
+    fireEvent.click(screen.getByText(/Adicionar NF/));
+    const valores = screen.getAllByLabelText('Valor do documento');
+    expect(valores).toHaveLength(2);
+    fireEvent.change(valores[0], { target: { value: '100.50' } });
+    fireEvent.change(valores[1], { target: { value: '49.50' } });
+    expect(total.value).toBe('150');
+    fireEvent.click(screen.getByText('Usar um valor só para a fatura'));
+    expect(total.readOnly).toBe(false);
+    expect(screen.queryByLabelText('Valor do documento')).toBeNull();
+  });
+
+  it('salvar com um valor só grava a fatura sem valores por NF; por NF grava os valores e a soma', async () => {
+    montar();
+    const form = screen.getByRole('button', { name: /Salvar Pagamento/ }).closest('form')!;
+    fireEvent.change(screen.getByLabelText('Número do documento'), { target: { value: '141355' } });
+    fireEvent.change(screen.getByLabelText(/Valor da fatura/), { target: { value: '500' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(addPagamento).toHaveBeenCalledTimes(1));
+    expect(addPagamento.mock.calls[0][0]).toMatchObject({ valorTotal: 500, documentos: [{ tipo: 'NF', numero: '141355' }] });
+    expect(addPagamento.mock.calls[0][0].documentos[0].valor).toBeUndefined();
+  });
+
+  it('sem valor nenhum, avisa em vez de não fazer nada', () => {
+    montar();
+    const alerta = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+    fireEvent.submit(screen.getByRole('button', { name: /Salvar Pagamento/ }).closest('form')!);
+    expect(alerta).toHaveBeenCalledWith(expect.stringMatching(/valor da fatura/));
+    expect(addPagamento).not.toHaveBeenCalled();
+    alerta.mockRestore();
   });
 
   it('só master/financeiro acessam o formulário', () => {
