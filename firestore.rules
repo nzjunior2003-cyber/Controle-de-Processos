@@ -282,6 +282,33 @@ service cloud.firestore {
       allow read: if ativo();
       allow write: if ativo() && perfilDoc().perfil in ['master', 'financeiro'];
     }
+    // PRDs registrados. O mesmo número pode existir em fontes diferentes (ex.: 10/2026
+    // TESOURO e 10/2026 FEBOM), então o id do documento é número + fonte
+    // ("10-2026-tesouro"): criar de novo o mesmo PRD na mesma fonte cai num documento que
+    // já existe e é recusado (trava contra duplicidade). Apoio, Financeiro e Master
+    // registram; número, fonte e exercício não mudam depois; só o Master apaga.
+    match /prds/{prdId} {
+      allow read: if ativo();
+      allow create: if ativo() && perfilDoc().perfil in ['master', 'apoio', 'financeiro']
+        && request.resource.data.keys().hasOnly(['numero', 'fonte', 'exercicio', 'valor', 'estimativo', 'validade', 'paeOrigem',
+             'processoId', 'contratoId', 'criado_por', 'criado_por_nome', 'criado_em', 'atualizado_em'])
+        && request.resource.data.keys().hasAll(['numero', 'fonte', 'exercicio', 'valor', 'estimativo', 'criado_por', 'criado_em', 'atualizado_em'])
+        && request.resource.data.numero is string
+        && request.resource.data.numero.matches('^[1-9][0-9]{0,5}/[0-9]{4}$')
+        && request.resource.data.fonte is string && request.resource.data.fonte.size() <= 40
+        && request.resource.data.fonte.lower().replace('[^a-z0-9]', '').size() >= 2
+        && prdId == request.resource.data.numero.replace('/', '-') + '-' + request.resource.data.fonte.lower().replace('[^a-z0-9]', '')
+        && request.resource.data.exercicio is number
+        && string(request.resource.data.exercicio) == request.resource.data.numero.split('/')[1]
+        && request.resource.data.valor is number && request.resource.data.valor >= 0
+        && request.resource.data.estimativo is bool
+        && request.resource.data.criado_por == request.auth.uid;
+      allow update: if ativo() && perfilDoc().perfil in ['master', 'apoio', 'financeiro']
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['valor', 'estimativo', 'validade', 'paeOrigem', 'processoId', 'contratoId', 'atualizado_em'])
+        && request.resource.data.valor is number && request.resource.data.valor >= 0;
+      allow delete: if master();
+    }
     match /empenhos/{documento} {
       allow read: if ativo();
       allow write: if ativo() && perfilDoc().perfil in ['master', 'financeiro'];

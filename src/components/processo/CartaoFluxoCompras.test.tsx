@@ -128,7 +128,7 @@ describe('CartaoFluxoCompras', () => {
       ],
     });
     expect(screen.getByText('Por onde o processo passou')).toBeTruthy();
-    expect(screen.getByText(/15 dia\(s\)/)).toBeTruthy();
+    expect(screen.getByText(/01\/11\/2026 a 16\/11\/2026 · 15 dia\(s\)/)).toBeTruthy();
     expect(screen.getByText(/\(em andamento\)/)).toBeTruthy();
   });
 

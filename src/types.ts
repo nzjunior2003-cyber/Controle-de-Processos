@@ -910,8 +910,37 @@ export interface Empenho {
   prdValor?: number;
   /** Só na origem: PAE (protocolo) do PRD/empenho. */
   paeOrigem?: string;
+  /** Anexo da NE (PDF enviado ao Drive): link seguro de leitura e nome do arquivo. */
+  anexoLink?: string;
+  anexoNome?: string;
   data?: string;
   observacao?: string;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+/**
+ * PRD (Pedido de Realização de Despesa) registrado. O id do documento é derivado
+ * do número e da fonte ("10/2026" + TESOURO -> "10-2026-tesouro"), então o mesmo PRD não pode ser inserido duas
+ * vezes na mesma fonte (trava aplicada nas Firestore Rules). Pode ser inserido pelo Apoio e pelo
+ * Financeiro; um contrato pode ter vários PRDs no ano (cada um com seu empenho original).
+ */
+export interface PrdRegistro {
+  id: string;
+  /** Normalizado: número/ano, sem zeros à esquerda (ex.: "10/2026"). */
+  numero: string;
+  /** Fonte de despesa do PRD (TESOURO, FEBOM...). O mesmo número pode existir em fontes diferentes. */
+  fonte: string;
+  exercicio: number;
+  /** Valor do PRD; pode ser simbólico (ex.: R$ 1,00) quando estimativo — o que cobre as faturas são as Notas de Reforço. */
+  valor: number;
+  estimativo: boolean;
+  validade?: string;
+  paeOrigem?: string;
+  processoId?: string;
+  contratoId?: string;
+  criado_por: string;
+  criado_por_nome?: string;
   criado_em: string;
   atualizado_em: string;
 }

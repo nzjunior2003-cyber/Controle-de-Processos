@@ -1,3 +1,4 @@
+import PainelPrds from '../components/prds/PainelPrds';
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
@@ -309,6 +310,8 @@ export default function DetalheProcesso() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Details & Actions */}
         <div className="col-span-2 space-y-6">
+          <PainelPrds processoId={processo.id} />
+
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <div className="p-6">
               <h2 className="text-lg font-medium text-gray-900 mb-4">Informações do Processo</h2>
