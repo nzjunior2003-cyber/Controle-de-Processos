@@ -15,7 +15,7 @@ const COR_SITUACAO: Record<StatusPagamento, string> = {
 
 function PilulaSituacao({ g }: { g: GrupoFatura }) {
   const texto = g.situacao === 'em_tramitacao' ? g.andamento : STATUS_PAGAMENTO_LABELS[g.situacao];
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${COR_SITUACAO[g.situacao]}`}>{texto}</span>;
+  return <span className={`inline-block rounded-xl px-2.5 py-0.5 text-xs font-semibold ${COR_SITUACAO[g.situacao]}`}>{texto}</span>;
 }
 
 const formatarData = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '');
@@ -154,23 +154,23 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
       <Fragment key={p.id}>
         {g.nfs.map((nf, i) => (
           <tr key={`${p.id}-${i}`} className={`${base} border-t ${i === 0 ? 'border-gray-200' : 'border-gray-100'}`} onClick={() => alternar(p.id)}>
-            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top">{p.paeFatura || '—'}</td>}
-            <td className="px-3 py-2 text-sm whitespace-nowrap">{nf.rotulo}</td>
+            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top break-words">{p.paeFatura || '—'}</td>}
+            <td className="px-3 py-2 text-sm break-words">{nf.rotulo}</td>
             {g.valorPorNf ? (
               <td className="px-3 py-2 text-sm text-right whitespace-nowrap">{nf.valor !== undefined ? formatarMoeda(nf.valor) : '—'}</td>
             ) : i === 0 ? (
               <td rowSpan={n} className="px-3 py-2 text-sm text-right whitespace-nowrap align-top">{formatarMoeda(g.valor)}</td>
             ) : null}
-            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top">{g.ne.join(' / ') || '—'}</td>}
+            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top break-words">{g.ne.join(' / ') || '—'}</td>}
             {obPorNf ? (
-              <td className="px-3 py-2 text-sm">{[...nf.ob, ...(i === 0 ? g.obComum : [])].join(' / ') || '—'}</td>
+              <td className="px-3 py-2 text-sm break-words">{[...nf.ob, ...(i === 0 ? g.obComum : [])].join(' / ') || '—'}</td>
             ) : i === 0 ? (
-              <td rowSpan={n} className="px-3 py-2 text-sm align-top">{g.obComum.join(' / ') || '—'}</td>
+              <td rowSpan={n} className="px-3 py-2 text-sm align-top break-words">{g.obComum.join(' / ') || '—'}</td>
             ) : null}
             {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top"><PilulaSituacao g={g} /></td>}
             {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm text-center align-top">{p.autenticado ? <b className="text-emerald-700">Sim</b> : <span className="text-gray-400">Não</span>}</td>}
             {i === 0 && <td rowSpan={n} className="px-3 py-2 text-center align-top">{caixaConcluido(g)}</td>}
-            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top max-w-[10rem] truncate" title={p.observacao}>{p.observacao || ''}</td>}
+            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top break-words" title={p.observacao}><span className="line-clamp-3">{p.observacao || ''}</span></td>}
           </tr>
         ))}
         {aberta === p.id && (
@@ -211,8 +211,12 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
       {mostrarPrds && <PainelPrds contratoId={contrato.id} />}
 
       {/* Computador: tabela mês a mês */}
-      <div className="hidden lg:block bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <table className="min-w-full" data-sem-cartoes>
+      <div className="hidden xl:block bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <table className="w-full table-fixed" data-sem-cartoes>
+          <colgroup>
+            <col className="w-28" /><col className="w-32" /><col className="w-[7.5rem]" /><col className="w-[6.5rem]" /><col className="w-[6.5rem]" />
+            <col /><col className="w-16" /><col className="w-14" /><col className="w-[14%]" />
+          </colgroup>
           <thead className="bg-gray-50">
             <tr className="text-left text-[11px] uppercase text-gray-500">
               <th className="px-3 py-2">Protocolo (PAE)</th><th className="px-3 py-2">NF / Fatura</th><th className="px-3 py-2 text-right">Valor</th>
@@ -245,7 +249,7 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
       </div>
 
       {/* Celular: um cartão por fatura */}
-      <div className="lg:hidden space-y-2">
+      <div className="xl:hidden space-y-2">
         {tabela.origensSemData.map((e) => <div key={e.id} className="rounded-lg bg-orange-50 border border-orange-100 p-3 text-sm"><b>{e.prd ? `Novo empenho · PRD ${e.prd}` : 'Empenho original'}</b> · NE {e.numero} · {formatarMoeda(e.valor)}</div>)}
         {mesesVisiveis.map((m) => (
           <div key={m.chave} className="space-y-2">

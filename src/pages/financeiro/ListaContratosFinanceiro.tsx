@@ -31,11 +31,14 @@ export default function ListaContratosFinanceiro({ onEscolher }: { onEscolher: (
       </div>
 
       <div className="bg-white shadow-sm rounded-lg border border-gray-200 overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200">
+        <table className="w-full table-fixed divide-y divide-gray-200">
+          <colgroup>
+            <col className="w-28" /><col className="w-[28%]" /><col /><col className="w-36" /><col className="w-24" />
+          </colgroup>
           <thead className="bg-gray-50">
             <tr className="text-left text-xs font-medium text-gray-500 uppercase">
-              <th className="px-4 py-3">Contrato</th><th className="px-4 py-3">Fornecedor</th><th className="px-4 py-3">Objeto</th>
-              <th className="px-4 py-3">CNPJ</th><th className="px-4 py-3 text-right">Saldo</th><th className="px-4 py-3 text-right">Faturas em {ano}</th>
+              <th className="px-4 py-3">Contrato</th><th className="px-4 py-3">Fornecedor / CNPJ</th><th className="px-4 py-3">Objeto</th>
+              <th className="px-4 py-3 text-right">Saldo</th><th className="px-4 py-3 text-right">Faturas {ano}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -49,16 +52,20 @@ export default function ListaContratosFinanceiro({ onEscolher }: { onEscolher: (
                 onKeyDown={(e) => { if (e.key === 'Enter') onEscolher(c.id); }}
                 className="cursor-pointer hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
               >
-                <td className="px-4 py-3 text-sm font-semibold text-gray-900 whitespace-nowrap">{c.numero}</td>
-                <td className="px-4 py-3 text-sm text-gray-800">{c.empresa}</td>
-                <td className="px-4 py-3 text-sm text-gray-600 max-w-md truncate" title={c.objeto}>{c.objeto}</td>
-                <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap">{c.cnpj || '—'}</td>
-                <td className="px-4 py-3 text-sm text-right whitespace-nowrap">{formatarMoeda(c.saldoAtualFinanceiro ?? 0)}</td>
-                <td className="px-4 py-3 text-sm text-right">{faturasNoAno(c.id, ano, pagamentos)}</td>
+                <td className="px-4 py-3 text-sm font-semibold text-gray-900 break-words align-top">{c.numero}</td>
+                <td className="px-4 py-3 text-sm text-gray-800 break-words align-top">
+                  {c.empresa}
+                  {c.cnpj && <span className="block text-xs text-gray-500 mt-0.5">{c.cnpj}</span>}
+                </td>
+                <td className="px-4 py-3 text-sm text-gray-600 align-top">
+                  <span className="line-clamp-2 break-words" title={c.objeto}>{c.objeto}</span>
+                </td>
+                <td className="px-4 py-3 text-sm text-right align-top">{formatarMoeda(c.saldoAtualFinanceiro ?? 0)}</td>
+                <td className="px-4 py-3 text-sm text-right align-top">{faturasNoAno(c.id, ano, pagamentos)}</td>
               </tr>
             ))}
             {lista.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-gray-500">Nenhum contrato encontrado.</td></tr>
+              <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-500">Nenhum contrato encontrado.</td></tr>
             )}
           </tbody>
         </table>

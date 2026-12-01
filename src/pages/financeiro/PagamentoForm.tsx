@@ -708,7 +708,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
             ))}
           </div>
 
-          <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(7rem,1fr)_minmax(10rem,2fr)_minmax(9rem,1.2fr)_minmax(7rem,1fr)_auto] gap-4">
+          <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(7rem,1fr)_minmax(10rem,2fr)_minmax(9rem,1.2fr)_minmax(7rem,1fr)_auto] gap-4">
             <div>
               <label htmlFor="setorAtual" className="block text-sm font-medium text-gray-700">Setor atual</label>
               <input type="text" id="setorAtual" list="setores-pagamento" value={setorAtual} onChange={(e) => setSetorAtual(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: GAB" />
