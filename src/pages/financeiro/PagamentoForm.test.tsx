@@ -7,6 +7,7 @@ const addPagamento = vi.fn().mockResolvedValue('novo');
 const addEmpenho = vi.fn().mockResolvedValue('e-novo');
 const updateEmpenho = vi.fn().mockResolvedValue(undefined);
 let perfil = 'financeiro';
+let execucoesMock: unknown[] = [];
 
 const contrato = { id: 'c1', numero: '133/2024', empresa: 'WEBTRIP', objeto: 'Passagem aérea', pae: '2026/1', fonteRecurso: 'TESOURO', valorGlobal: 1000000, saldoAtualFinanceiro: 900000, inicioVigencia: '2024-01-01', fimVigencia: '2027-01-01' };
 const empenhosBase = [
@@ -18,7 +19,7 @@ const empenhosBase = [
 vi.mock('../../context/AppContext', () => ({
   useApp: () => ({
     usuarioAtual: { id: 'u1', nome: 'Maria', perfil },
-    pagamentos: [], contratos: [contrato], dotacoes: [], empenhos: empenhosBase, execucoes: [], processos: [], procedimentos: [], prds: [], catalogoOrcamentario: [], salvarItemCatalogo: vi.fn(),
+    pagamentos: [], contratos: [contrato], dotacoes: [], empenhos: empenhosBase, execucoes: execucoesMock, processos: [], procedimentos: [], prds: [], catalogoOrcamentario: [], salvarItemCatalogo: vi.fn(),
     addPagamento, updatePagamento: vi.fn(), deletePagamento: vi.fn(), updateContrato: vi.fn(), updateEmpenho, addEmpenho, addPrd: vi.fn(),
   }),
 }));
@@ -28,13 +29,14 @@ vi.mock('../../lib/driveUploadService', () => ({ uploadArquivoContrato: vi.fn().
 import PagamentoForm from './PagamentoForm';
 
 const montar = () => render(<MemoryRouter initialEntries={['/sistema/financeiro/pagamentos/novo?contratoId=c1']}><PagamentoForm /></MemoryRouter>);
-afterEach(() => { cleanup(); addPagamento.mockClear(); addEmpenho.mockClear(); updateEmpenho.mockClear(); perfil = 'financeiro'; });
+afterEach(() => { cleanup(); addPagamento.mockClear(); addEmpenho.mockClear(); updateEmpenho.mockClear(); perfil = 'financeiro'; execucoesMock = []; });
 
 describe('PagamentoForm (novo pagamento)', () => {
   it('mostra os campos pedidos, na ordem: fatura, NF/valor, notas de empenho, pagamento', () => {
     montar();
     const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(titulos.slice(0, 4)).toEqual(['Fatura', 'NF / Fatura e valor', 'NE original (PRD) e Notas de Reforço que cobrem a fatura', 'Pagamento — OB, status e autenticação']);
+    expect(titulos.slice(0, 3)).toEqual(['Fatura', 'NE original (PRD) e Notas de Reforço que cobrem a fatura', 'Pagamento — OB, status e autenticação']);
+    expect(screen.getByRole('heading', { level: 3, name: 'NF / Fatura e valor' })).toBeTruthy();
     expect(screen.getByLabelText(/PAE \(protocolo\) da fatura/)).toBeTruthy();
     expect(screen.getByLabelText(/Valor da fatura/)).toBeTruthy();
     expect(screen.getByLabelText('Status')).toBeTruthy();
@@ -123,6 +125,24 @@ describe('PagamentoForm (novo pagamento)', () => {
     const campos = screen.getAllByLabelText('Anexo da NE');
     fireEvent.change(campos[0], { target: { files: [new File(['x'], 'nova-ne.pdf', { type: 'application/pdf' })] } });
     await waitFor(() => expect(updateEmpenho).toHaveBeenCalledWith('e1', { anexoLink: '/api/drive/arquivo/novo123', anexoNome: 'nova-ne.pdf' }));
+  });
+
+  it('sem NF lançada pelo fiscal: nenhuma mensagem (a NF é digitada) e não há campo de vínculo', () => {
+    montar();
+    expect(screen.queryByText(/Aguardando pagamento/)).toBeNull();
+    expect(screen.queryByText(/Nenhuma pendente/)).toBeNull();
+    expect(screen.queryByText(/Sem vínculo/)).toBeNull();
+    expect(screen.getByLabelText('Número do documento')).toBeTruthy();
+  });
+
+  it('com NF já lançada pelo fiscal: mostra com a mensagem de aguardando pagamento e dá para incluir', () => {
+    execucoesMock = [{ id: 'x1', contratoId: 'c1', nf: '150999', valor: 1234.5, data: '2026-11-20T00:00:00Z', tipo: 'NF' }];
+    montar();
+    expect(screen.getByText(/Aguardando pagamento — NF\/Fatura já lançada pelo fiscal \(1\)/)).toBeTruthy();
+    fireEvent.click(screen.getByText('incluir'));
+    expect((screen.getByLabelText('Número do documento') as HTMLInputElement).value).toBe('150999');
+    expect((screen.getByLabelText(/Valor da fatura/) as HTMLInputElement).value).toBe('1234.5');
+    expect(screen.getByText('incluída')).toBeTruthy();
   });
 
   it('só master/financeiro acessam o formulário', () => {
