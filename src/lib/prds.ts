@@ -1,5 +1,8 @@
 import type { Contrato, Empenho, PrdRegistro, Processo } from '../types';
 
+/** Fontes de despesa a que um PRD pode estar atrelado (o mesmo número pode existir em fontes diferentes). */
+export const OPCOES_FONTE_PRD = ['TESOURO', 'FEBOM', 'BNDES', 'NOA', 'TED MPPA'];
+
 /** Extrai "número/ano" de um texto livre ("PRD 010/2026" -> { numero: 10, ano: 2026 }); null se não houver. */
 function extrair(texto: string): { numero: number; ano: number } | null {
   const m = /(\d{1,6})\s*\/\s*(\d{4})/.exec(texto ?? '');
@@ -12,10 +15,22 @@ export function normalizarPrd(texto: string): string | null {
   return e ? `${e.numero}/${e.ano}` : null;
 }
 
-/** Id do documento do PRD ("10/2026" -> "10-2026"): a trava contra duplicidade. */
-export function chavePrd(texto: string): string | null {
+/** Fonte em forma de chave ("TED MPPA" -> "tedmppa"): só letras minúsculas e números. Igual ao cálculo das Rules. */
+export function slugFonte(fonte: string | undefined): string {
+  return (fonte ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** Fonte que não identifica de fato uma fonte de despesa (vazia ou "A DEFINIR"). */
+export function fonteIndefinida(fonte: string | undefined): boolean {
+  const s = slugFonte(fonte);
+  return s === '' || s === 'adefinir';
+}
+
+/** Id do documento do PRD ("10/2026" + "TESOURO" -> "10-2026-tesouro"): a trava contra duplicidade. */
+export function chavePrd(texto: string, fonte: string): string | null {
   const n = normalizarPrd(texto);
-  return n ? n.replace('/', '-') : null;
+  const f = slugFonte(fonte);
+  return n && f.length >= 2 ? `${n.replace('/', '-')}-${f}` : null;
 }
 
 export function exercicioDoPrd(texto: string): number | null {
@@ -23,11 +38,13 @@ export function exercicioDoPrd(texto: string): number | null {
 }
 
 export const MENSAGEM_PRD_INVALIDO = 'Informe o PRD no formato número/ano (ex.: 10/2026).';
+export const MENSAGEM_FONTE_PRD = 'Escolha a fonte de despesa do PRD (o mesmo número pode existir em fontes diferentes).';
 
 export interface FontesPrd {
-  prds: Pick<PrdRegistro, 'id' | 'numero' | 'contratoId' | 'processoId'>[];
-  processos: Pick<Processo, 'id' | 'numero_processo' | 'prd'>[];
-  empenhos: Pick<Empenho, 'id' | 'contratoId' | 'prd'>[];
+  prds: Pick<PrdRegistro, 'id' | 'numero' | 'fonte' | 'contratoId' | 'processoId'>[];
+  processos: Pick<Processo, 'id' | 'numero_processo' | 'prd' | 'fonte'>[];
+  /** `fonte` do empenho: a do contrato a que ele pertence (NE de origem antiga não tem fonte própria). */
+  empenhos: (Pick<Empenho, 'id' | 'contratoId' | 'prd'> & { fonte?: string })[];
   contratos: Pick<Contrato, 'id' | 'numero' | 'empresa'>[];
 }
 
@@ -42,26 +59,32 @@ export interface OpcoesDuplicidade {
 }
 
 /**
- * Procura o PRD já cadastrado (registro novo, PRD digitado num processo ou numa
- * NE de origem antiga). Devolve a mensagem de erro, ou null se estiver livre.
+ * Procura o PRD (mesmo número E mesma fonte) já cadastrado: registro novo, PRD
+ * digitado num processo ou numa NE de origem antiga. O mesmo número em outra
+ * fonte é outro PRD. Dado antigo sem fonte definida conta como "qualquer fonte"
+ * (na dúvida, avisa). Devolve a mensagem de erro, ou null se estiver livre.
  */
-export function prdDuplicado(texto: string, fontes: FontesPrd, opcoes: OpcoesDuplicidade = {}): string | null {
-  const chave = chavePrd(texto);
-  if (!chave) return null;
-  const mesmo = (outro: string | undefined) => !!outro && chavePrd(outro) === chave;
+export function prdDuplicado(texto: string, fonte: string, fontes: FontesPrd, opcoes: OpcoesDuplicidade = {}): string | null {
+  const numero = normalizarPrd(texto);
+  if (!numero) return null;
+  const slug = slugFonte(fonte);
+  const rotulo = `PRD ${numero} (${fonte})`;
+  const mesmoNumero = (outro: string | undefined) => !!outro && normalizarPrd(outro) === numero;
+  // Dado antigo sem fonte definida: considera possível duplicata.
+  const mesmaFonte = (outra: string | undefined) => fonteIndefinida(outra) || slugFonte(outra) === slug;
 
-  const registro = fontes.prds.find((p) => p.id === chave);
+  const registro = fontes.prds.find((p) => normalizarPrd(p.numero) === numero && slugFonte(p.fonte) === slug);
   const ehDoMesmo = !!registro && ((!!opcoes.doContratoId && registro.contratoId === opcoes.doContratoId) || (!!opcoes.doProcessoId && registro.processoId === opcoes.doProcessoId));
   if (registro && !ehDoMesmo) {
     const contrato = registro.contratoId ? fontes.contratos.find((c) => c.id === registro.contratoId) : undefined;
-    return `O PRD ${normalizarPrd(texto)} já está cadastrado${contrato ? ` (contrato ${contrato.numero} — ${contrato.empresa})` : ''}. Não é possível inserir o mesmo PRD duas vezes.`;
+    return `O ${rotulo} já está cadastrado${contrato ? ` (contrato ${contrato.numero} — ${contrato.empresa})` : ''}. Não é possível inserir o mesmo PRD duas vezes.`;
   }
-  const processo = fontes.processos.find((p) => p.id !== opcoes.ignorarProcessoId && mesmo(p.prd));
-  if (processo) return `O PRD ${normalizarPrd(texto)} já está cadastrado no processo ${processo.numero_processo}. Não é possível inserir o mesmo PRD duas vezes.`;
-  const empenho = fontes.empenhos.find((e) => e.id !== opcoes.ignorarEmpenhoId && mesmo(e.prd));
+  const processo = fontes.processos.find((p) => p.id !== opcoes.ignorarProcessoId && mesmoNumero(p.prd) && mesmaFonte(p.fonte));
+  if (processo) return `O ${rotulo} já está cadastrado no processo ${processo.numero_processo}. Não é possível inserir o mesmo PRD duas vezes.`;
+  const empenho = fontes.empenhos.find((e) => e.id !== opcoes.ignorarEmpenhoId && mesmoNumero(e.prd) && mesmaFonte(e.fonte));
   if (empenho) {
     const contrato = fontes.contratos.find((c) => c.id === empenho.contratoId);
-    return `O PRD ${normalizarPrd(texto)} já está cadastrado${contrato ? ` no contrato ${contrato.numero}` : ' numa nota de empenho'}. Não é possível inserir o mesmo PRD duas vezes.`;
+    return `O ${rotulo} já está cadastrado${contrato ? ` no contrato ${contrato.numero}` : ' numa nota de empenho'}. Não é possível inserir o mesmo PRD duas vezes.`;
   }
   return null;
 }

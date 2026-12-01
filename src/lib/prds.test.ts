@@ -1,45 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado, type FontesPrd } from './prds';
+import { chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado, slugFonte, type FontesPrd } from './prds';
 
 const vazio: FontesPrd = { prds: [], processos: [], empenhos: [], contratos: [{ id: 'c1', numero: '133/2024', empresa: 'WEBTRIP' }] };
 
-describe('PRD: normalização e chave', () => {
+describe('PRD: normalização e chave (número + fonte)', () => {
   it('normaliza variações do mesmo número', () => {
     expect(normalizarPrd('PRD 010/2026')).toBe('10/2026');
     expect(normalizarPrd(' 10 / 2026 ')).toBe('10/2026');
-    expect(chavePrd('PRD 10/2026')).toBe('10-2026');
     expect(exercicioDoPrd('64/2026')).toBe(2026);
   });
-  it('recusa texto sem número/ano', () => {
+  it('a chave inclui a fonte, sem diferenciar maiúsculas/espaços', () => {
+    expect(chavePrd('PRD 10/2026', 'TESOURO')).toBe('10-2026-tesouro');
+    expect(chavePrd('10/2026', 'Tesouro')).toBe('10-2026-tesouro');
+    expect(chavePrd('10/2026', 'TED MPPA')).toBe('10-2026-tedmppa');
+    expect(chavePrd('10/2026', 'FEBOM')).not.toBe(chavePrd('10/2026', 'TESOURO'));
+    expect(slugFonte('TED MPPA')).toBe('tedmppa');
+  });
+  it('recusa texto sem número/ano ou sem fonte', () => {
     expect(normalizarPrd('sem número')).toBeNull();
-    expect(chavePrd('')).toBeNull();
+    expect(chavePrd('', 'TESOURO')).toBeNull();
+    expect(chavePrd('10/2026', '')).toBeNull();
   });
 });
 
-describe('PRD: trava contra duplicidade', () => {
-  it('livre quando não existe em lugar nenhum', () => expect(prdDuplicado('10/2026', vazio)).toBeNull());
-  it('barra PRD já registrado, mesmo escrito de outro jeito', () => {
-    const f = { ...vazio, prds: [{ id: '10-2026', numero: '10/2026', contratoId: 'c1' }] };
-    expect(prdDuplicado('PRD 010/2026', f)).toMatch(/já está cadastrado \(contrato 133\/2024/);
+describe('PRD: trava contra duplicidade (mesmo número na mesma fonte)', () => {
+  it('livre quando não existe em lugar nenhum', () => expect(prdDuplicado('10/2026', 'TESOURO', vazio)).toBeNull());
+  it('barra PRD já registrado na MESMA fonte, escrito de outro jeito', () => {
+    const f = { ...vazio, prds: [{ id: '10-2026-tesouro', numero: '10/2026', fonte: 'TESOURO', contratoId: 'c1' }] };
+    expect(prdDuplicado('PRD 010/2026', 'Tesouro', f)).toMatch(/já está cadastrado \(contrato 133\/2024/);
   });
-  it('barra PRD que já está digitado em outro processo, mas não no próprio', () => {
-    const f = { ...vazio, processos: [{ id: 'p1', numero_processo: '2026/1', prd: '10/2026' }] };
-    expect(prdDuplicado('10/2026', f)).toMatch(/processo 2026\/1/);
-    expect(prdDuplicado('10/2026', f, { ignorarProcessoId: 'p1' })).toBeNull();
+  it('MESMO número em fonte DIFERENTE é outro PRD (permitido)', () => {
+    const f = { ...vazio, prds: [{ id: '10-2026-tesouro', numero: '10/2026', fonte: 'TESOURO', contratoId: 'c1' }] };
+    expect(prdDuplicado('10/2026', 'FEBOM', f)).toBeNull();
   });
-  it('barra PRD de NE de origem antiga, mas não da própria NE em edição', () => {
-    const f = { ...vazio, empenhos: [{ id: 'e1', contratoId: 'c1', prd: '10/2026' }] };
-    expect(prdDuplicado('10/2026', f)).toMatch(/contrato 133\/2024/);
-    expect(prdDuplicado('10/2026', f, { ignorarEmpenhoId: 'e1' })).toBeNull();
+  it('barra PRD já digitado em outro processo da mesma fonte, mas não no próprio nem em outra fonte', () => {
+    const f = { ...vazio, processos: [{ id: 'p1', numero_processo: '2026/1', prd: '10/2026', fonte: 'TESOURO' }] };
+    expect(prdDuplicado('10/2026', 'TESOURO', f)).toMatch(/processo 2026\/1/);
+    expect(prdDuplicado('10/2026', 'TESOURO', f, { ignorarProcessoId: 'p1' })).toBeNull();
+    expect(prdDuplicado('10/2026', 'FEBOM', f)).toBeNull();
+  });
+  it('processo antigo sem fonte definida conta como possível duplicata', () => {
+    const f = { ...vazio, processos: [{ id: 'p1', numero_processo: '2026/1', prd: '10/2026', fonte: 'A DEFINIR' }] };
+    expect(prdDuplicado('10/2026', 'FEBOM', f)).toMatch(/processo 2026\/1/);
+  });
+  it('barra PRD de NE de origem antiga na mesma fonte, mas não a própria NE em edição', () => {
+    const f = { ...vazio, empenhos: [{ id: 'e1', contratoId: 'c1', prd: '10/2026', fonte: 'FEBOM' }] };
+    expect(prdDuplicado('10/2026', 'FEBOM', f)).toMatch(/contrato 133\/2024/);
+    expect(prdDuplicado('10/2026', 'FEBOM', f, { ignorarEmpenhoId: 'e1' })).toBeNull();
+    expect(prdDuplicado('10/2026', 'TESOURO', f)).toBeNull();
   });
   it('registro do próprio contrato/processo é o mesmo PRD, não duplicata', () => {
-    const f = { ...vazio, prds: [{ id: '10-2026', numero: '10/2026', contratoId: 'c1', processoId: 'p1' }] };
-    expect(prdDuplicado('10/2026', f, { doContratoId: 'c1' })).toBeNull();
-    expect(prdDuplicado('10/2026', f, { doProcessoId: 'p1' })).toBeNull();
-    expect(prdDuplicado('10/2026', f, { doContratoId: 'c2', doProcessoId: 'p2' })).toMatch(/já está cadastrado/);
+    const f = { ...vazio, prds: [{ id: '10-2026-tesouro', numero: '10/2026', fonte: 'TESOURO', contratoId: 'c1', processoId: 'p1' }] };
+    expect(prdDuplicado('10/2026', 'TESOURO', f, { doContratoId: 'c1' })).toBeNull();
+    expect(prdDuplicado('10/2026', 'TESOURO', f, { doProcessoId: 'p1' })).toBeNull();
+    expect(prdDuplicado('10/2026', 'TESOURO', f, { doContratoId: 'c2', doProcessoId: 'p2' })).toMatch(/já está cadastrado/);
   });
   it('anos diferentes são PRDs diferentes', () => {
-    const f = { ...vazio, prds: [{ id: '10-2025', numero: '10/2025' }] };
-    expect(prdDuplicado('10/2026', f)).toBeNull();
+    const f = { ...vazio, prds: [{ id: '10-2025-tesouro', numero: '10/2025', fonte: 'TESOURO' }] };
+    expect(prdDuplicado('10/2026', 'TESOURO', f)).toBeNull();
   });
 });

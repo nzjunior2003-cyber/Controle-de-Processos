@@ -85,7 +85,7 @@ import {
   type LogAuditoria,
 } from '../lib/auditoria';
 import { ERRO_MATRICULA_NAO_ENCONTRADA } from '../lib/militares';
-import { MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado } from '../lib/prds';
+import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado } from '../lib/prds';
 import {
   Processo,
   Setor,
@@ -260,7 +260,7 @@ interface AppContextData {
   /** Só master: apaga um código do catálogo (cadastrado por engano). Os registros que já usam o texto do código não são alterados. */
   excluirCodigoCatalogo: (campo: CampoOrcamentario, codigo: string) => Promise<void>;
   /** Registra um PRD (Apoio, Financeiro ou Master). Recusa PRD já cadastrado (aqui e nas Rules). */
-  addPrd: (dados: { numero: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => Promise<string>;
+  addPrd: (dados: { numero: string; fonte: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => Promise<string>;
   updatePrd: (id: string, dados: Partial<Pick<PrdRegistro, 'valor' | 'estimativo' | 'validade' | 'paeOrigem' | 'processoId' | 'contratoId'>>) => Promise<void>;
   addEmpenho: (dados: Omit<Empenho, 'id' | 'criado_em' | 'atualizado_em'>) => Promise<string>;
   updateEmpenho: (id: string, dados: Partial<Empenho>) => Promise<void>;
@@ -2295,17 +2295,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [atualizarEm, registrarAuditoria, empenhos],
   );
   const addPrd = useCallback(
-    async (dados: { numero: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => {
-      const chave = chavePrd(dados.numero);
+    async (dados: { numero: string; fonte: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => {
       const numero = normalizarPrd(dados.numero);
       const exercicio = exercicioDoPrd(dados.numero);
-      if (!chave || !numero || !exercicio) throw new Error(MENSAGEM_PRD_INVALIDO);
-      const duplicado = prdDuplicado(numero, { prds, processos, empenhos, contratos });
+      if (!numero || !exercicio) throw new Error(MENSAGEM_PRD_INVALIDO);
+      const chave = chavePrd(dados.numero, dados.fonte);
+      if (!chave) throw new Error(MENSAGEM_FONTE_PRD);
+      const empenhosComFonte = empenhos.map((e) => ({ ...e, fonte: contratos.find((c) => c.id === e.contratoId)?.fonteRecurso }));
+      const duplicado = prdDuplicado(numero, dados.fonte, { prds, processos, empenhos: empenhosComFonte, contratos });
       if (duplicado) throw new Error(duplicado);
       const db = requireDb();
       const agora = new Date().toISOString();
       const campos: Record<string, unknown> = {
         numero,
+        fonte: dados.fonte.trim(),
         exercicio,
         valor: dados.valor,
         estimativo: dados.estimativo,

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatarMoeda } from '../../lib/contratos';
-import { chavePrd, normalizarPrd, podeRegistrarPrd } from '../../lib/prds';
+import { MENSAGEM_FONTE_PRD, OPCOES_FONTE_PRD, fonteIndefinida, normalizarPrd, podeRegistrarPrd, slugFonte } from '../../lib/prds';
 
 const CLASSE_INPUT =
   'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-2 px-3 border';
@@ -31,22 +31,23 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
 
   const lista = useMemo(() => {
     const registrados = prds.filter((p) => (idContrato && p.contratoId === idContrato) || (idProcesso && p.processoId === idProcesso));
-    const chaves = new Set(registrados.map((p) => p.id));
+    const jaTem = (numero: string, fonte?: string) =>
+      registrados.some((r) => r.numero === numero && (fonteIndefinida(fonte) || slugFonte(r.fonte) === slugFonte(fonte)));
     // PRDs antigos (digitados no processo ou numa NE de origem) que ainda não estão no registro.
-    const antigos: { chave: string; numero: string; valor?: number; validade?: string }[] = [];
+    const antigos: { id: string; numero: string; fonte?: string; valor?: number; validade?: string }[] = [];
     const proc = idProcesso ? processos.find((p) => p.id === idProcesso) : undefined;
-    if (proc?.prd && chavePrd(proc.prd) && !chaves.has(chavePrd(proc.prd)!)) {
-      antigos.push({ chave: chavePrd(proc.prd)!, numero: normalizarPrd(proc.prd)!, valor: proc.valor_prd, validade: proc.prd_validade });
-      chaves.add(chavePrd(proc.prd)!);
-    }
+    const fonteContrato = contratos.find((c) => c.id === idContrato)?.fonteRecurso;
+    const juntarAntigo = (id: string, texto: string, fonte: string | undefined, valor?: number, validade?: string) => {
+      const numero = normalizarPrd(texto);
+      if (!numero || jaTem(numero, fonte) || antigos.some((a) => a.numero === numero && slugFonte(a.fonte) === slugFonte(fonte))) return;
+      antigos.push({ id, numero, fonte: fonteIndefinida(fonte) ? undefined : fonte, valor, validade });
+    };
+    if (proc?.prd) juntarAntigo(`proc-${proc.id}`, proc.prd, proc.fonte, proc.valor_prd, proc.prd_validade);
     empenhos
-      .filter((e) => e.contratoId === idContrato && e.tipo === 'origem' && e.prd && chavePrd(e.prd) && !chaves.has(chavePrd(e.prd)!))
-      .forEach((e) => {
-        antigos.push({ chave: chavePrd(e.prd!)!, numero: normalizarPrd(e.prd!)!, valor: e.prdValor, validade: e.prdValidade });
-        chaves.add(chavePrd(e.prd!)!);
-      });
+      .filter((e) => e.contratoId === idContrato && e.tipo === 'origem' && e.prd)
+      .forEach((e) => juntarAntigo(`emp-${e.id}`, e.prd!, fonteContrato, e.prdValor, e.prdValidade));
     return { registrados: [...registrados].sort((a, b) => a.exercicio - b.exercicio || a.criado_em.localeCompare(b.criado_em)), antigos };
-  }, [prds, processos, empenhos, idContrato, idProcesso]);
+  }, [prds, processos, empenhos, contratos, idContrato, idProcesso]);
 
   const pode = podeRegistrarPrd(usuarioAtual?.perfil);
   const total = lista.registrados.length + lista.antigos.length;
@@ -65,9 +66,9 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
         <p className="mt-2 text-sm text-gray-500">Nenhum PRD registrado.</p>
       ) : (
         <ul className="mt-2 divide-y divide-gray-100 text-sm">
-          {[...lista.antigos.map((a) => ({ ...a, id: a.chave, estimativo: false, paeOrigem: undefined as string | undefined })), ...lista.registrados].map((p) => (
+          {[...lista.antigos.map((a) => ({ ...a, estimativo: false, paeOrigem: undefined as string | undefined })), ...lista.registrados].map((p) => (
             <li key={p.id} className="py-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
-              <span className="font-medium">PRD {p.numero}</span>
+              <span className="font-medium">PRD {p.numero}{p.fonte ? ` (${p.fonte})` : ''}</span>
               <span>{p.valor !== undefined && p.valor !== null ? formatarMoeda(p.valor) : ''}{'estimativo' in p && p.estimativo ? ' (estimativo)' : ''}</span>
               {p.validade && <span className="text-gray-500">até {formatarData(p.validade)}</span>}
               {'paeOrigem' in p && p.paeOrigem && <span className="text-gray-500">PAE {p.paeOrigem}</span>}
@@ -81,7 +82,11 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
 }
 
 function NovoPrdModal({ contratoId, processoId, onFechar }: { contratoId?: string; processoId?: string; onFechar: () => void }) {
-  const { addPrd } = useApp();
+  const { addPrd, processos, contratos } = useApp();
+  // Sugere a fonte do processo/contrato (se for uma das opções); dá para trocar.
+  const sugerida = [processos.find((p) => p.id === processoId)?.fonte, contratos.find((c) => c.id === contratoId)?.fonteRecurso]
+    .find((f) => OPCOES_FONTE_PRD.some((o) => slugFonte(o) === slugFonte(f)));
+  const [fonte, setFonte] = useState(OPCOES_FONTE_PRD.find((o) => slugFonte(o) === slugFonte(sugerida)) ?? '');
   const [numero, setNumero] = useState('');
   const [valor, setValor] = useState('');
   const [estimativo, setEstimativo] = useState(false);
@@ -95,10 +100,11 @@ function NovoPrdModal({ contratoId, processoId, onFechar }: { contratoId?: strin
     setErro(null);
     const valorNumero = Number(valor.replace(/\./g, '').replace(',', '.'));
     if (!normalizarPrd(numero)) return setErro('Informe o PRD no formato número/ano (ex.: 10/2026).');
+    if (!fonte) return setErro(MENSAGEM_FONTE_PRD);
     if (valor.trim() === '' || Number.isNaN(valorNumero) || valorNumero < 0) return setErro('Informe o valor do PRD (use 1,00 se for simbólico).');
     setSalvando(true);
     try {
-      await addPrd({ numero, valor: valorNumero, estimativo, validade, paeOrigem: pae.trim(), processoId, contratoId });
+      await addPrd({ numero, fonte, valor: valorNumero, estimativo, validade, paeOrigem: pae.trim(), processoId, contratoId });
       onFechar();
     } catch (erroSalvar) {
       setErro(erroSalvar instanceof Error ? erroSalvar.message : 'Não foi possível registrar o PRD.');
@@ -113,7 +119,7 @@ function NovoPrdModal({ contratoId, processoId, onFechar }: { contratoId?: strin
         <div className="flex items-start justify-between mb-4">
           <div>
             <h3 className="text-lg font-medium text-gray-900">Registrar PRD</h3>
-            <p className="text-sm text-gray-500">Pedido de Realização de Despesa. O mesmo PRD não pode ser inserido duas vezes.</p>
+            <p className="text-sm text-gray-500">Pedido de Realização de Despesa. O mesmo PRD (número + fonte) não pode ser inserido duas vezes.</p>
           </div>
           <button type="button" onClick={onFechar} className="text-gray-400 hover:text-gray-500" aria-label="Fechar"><X className="w-5 h-5" /></button>
         </div>
@@ -121,6 +127,14 @@ function NovoPrdModal({ contratoId, processoId, onFechar }: { contratoId?: strin
           <div>
             <label htmlFor="prd-numero" className="block text-sm font-medium text-gray-700">Nº do PRD</label>
             <input id="prd-numero" value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ex.: 64/2026" className={CLASSE_INPUT} />
+          </div>
+          <div>
+            <label htmlFor="prd-fonte" className="block text-sm font-medium text-gray-700">Fonte de despesa</label>
+            <select id="prd-fonte" value={fonte} onChange={(e) => setFonte(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
+              <option value="">Selecione...</option>
+              {OPCOES_FONTE_PRD.map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">O mesmo número de PRD pode existir em fontes diferentes (ex.: 10/2026 Tesouro e 10/2026 FEBOM).</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

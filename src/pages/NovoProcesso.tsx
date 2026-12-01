@@ -16,7 +16,7 @@ import { ehItemDotacaoOrcamentaria, limparClassificacoes } from '../lib/orcament
 import DotacaoOrcamentariaEditor from '../components/processo/DotacaoOrcamentariaEditor';
 import { AdicionarEtapa, BotaoExcluirEtapa } from '../components/processo/ControlesChecklistMaster';
 import type { ClassificacaoOrcamentaria } from '../types';
-import { MENSAGEM_PRD_INVALIDO, normalizarPrd, prdDuplicado } from '../lib/prds';
+import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, fonteIndefinida, normalizarPrd, prdDuplicado } from '../lib/prds';
 import {
   OPCOES_FONTE_PROCESSO,
   OPCOES_NATUREZA_DESPESA,
@@ -31,7 +31,7 @@ const MODALIDADES_ARP = ['Adesão', 'Partícipe'];
 
 export default function NovoProcesso() {
   const { id } = useParams<{ id: string }>();
-  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual, prds } = useApp();
+  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual, prds, empenhos } = useApp();
   const navigate = useNavigate();
   const etapasPorRito = useEtapasPorRito();
 
@@ -219,10 +219,16 @@ export default function NovoProcesso() {
         alert(MENSAGEM_PRD_INVALIDO);
         return;
       }
+      if (fonteIndefinida(fonte)) {
+        alert(MENSAGEM_FONTE_PRD + ' Escolha a "Fonte" do processo antes de informar o PRD.');
+        return;
+      }
       const contratoDoProcesso = contratos.find((c) => c.pae === numeroProcesso);
+      const empenhosComFonte = empenhos.map((e) => ({ ...e, fonte: contratos.find((c) => c.id === e.contratoId)?.fonteRecurso }));
       const duplicado = prdDuplicado(
         prd,
-        { prds, processos, empenhos: [], contratos },
+        fonte,
+        { prds, processos, empenhos: empenhosComFonte.filter((e) => e.contratoId !== contratoDoProcesso?.id), contratos },
         { ignorarProcessoId: id, doContratoId: contratoDoProcesso?.id, doProcessoId: id },
       );
       if (duplicado) {

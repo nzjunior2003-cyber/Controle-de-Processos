@@ -57,7 +57,7 @@ describe('matriz perfil × coleção (gerada de matriz.ts)', () => {
 describe('prds: cadastro com trava contra duplicidade', () => {
   const agora = '2026-12-01T10:00:00Z';
   const dados = (uidCriador: string, extra: Record<string, unknown> = {}) => ({
-    numero: '64/2026', exercicio: 2026, valor: 1, estimativo: true, contratoId: 'c1',
+    numero: '64/2026', fonte: 'TESOURO', exercicio: 2026, valor: 1, estimativo: true, contratoId: 'c1',
     criado_por: uidCriador, criado_em: agora, atualizado_em: agora, ...extra,
   });
   const ref = (db: ReturnType<typeof como>, id: string) => doc(db, 'prds', id);
@@ -65,19 +65,32 @@ describe('prds: cadastro com trava contra duplicidade', () => {
   it('apoio, financeiro e master registram; os demais perfis não', async () => {
     for (const p of PERFIS) {
       const permitido = ['master', 'apoio', 'financeiro'].includes(p);
-      const op = setDoc(ref(como(p), `${100 + PERFIS.indexOf(p)}-2026`), dados(uid(p), { numero: `${100 + PERFIS.indexOf(p)}/2026` }));
+      const op = setDoc(ref(como(p), `${100 + PERFIS.indexOf(p)}-2026-tesouro`), dados(uid(p), { numero: `${100 + PERFIS.indexOf(p)}/2026` }));
       if (permitido) await assertSucceeds(op); else await assertFails(op);
     }
   });
   it('TRAVA: o mesmo PRD não pode ser inserido duas vezes (nem por outro perfil)', async () => {
-    await assertSucceeds(setDoc(ref(como('apoio'), '64-2026'), dados(uid('apoio'))));
-    await assertFails(setDoc(ref(como('financeiro'), '64-2026'), dados(uid('financeiro'))));
+    await assertSucceeds(setDoc(ref(como('apoio'), '64-2026-tesouro'), dados(uid('apoio'))));
+    await assertFails(setDoc(ref(como('financeiro'), '64-2026-tesouro'), dados(uid('financeiro'))));
     // Nova tentativa do mesmo perfil (no sistema, a data de criação é sempre outra).
-    await assertFails(setDoc(ref(como('apoio'), '64-2026'), dados(uid('apoio'), { criado_em: '2026-12-02T10:00:00Z' })));
+    await assertFails(setDoc(ref(como('apoio'), '64-2026-tesouro'), dados(uid('apoio'), { criado_em: '2026-12-02T10:00:00Z' })));
   });
-  it('o id precisa ser o número do PRD (não dá para burlar a trava com outro id)', async () => {
+  it('o mesmo número em OUTRA fonte é outro PRD (permitido); na mesma fonte, não', async () => {
+    await assertSucceeds(setDoc(ref(como('apoio'), '10-2026-tesouro'), dados(uid('apoio'), { numero: '10/2026', fonte: 'TESOURO' })));
+    await assertSucceeds(setDoc(ref(como('financeiro'), '10-2026-febom'), dados(uid('financeiro'), { numero: '10/2026', fonte: 'FEBOM' })));
+    await assertFails(setDoc(ref(como('financeiro'), '10-2026-tesouro'), dados(uid('financeiro'), { numero: '10/2026', fonte: 'Tesouro', criado_em: '2026-12-03T10:00:00Z' })));
+    await assertFails(setDoc(ref(como('apoio'), '10-2026-tesouro'), dados(uid('apoio'), { numero: '10/2026', fonte: 'TESOURO', criado_em: '2026-12-03T10:00:00Z' })));
+  });
+  it('o id precisa ser número + fonte (não dá para burlar a trava com outro id)', async () => {
     await assertFails(setDoc(ref(como('apoio'), 'qualquer-id'), dados(uid('apoio'))));
-    await assertFails(setDoc(ref(como('apoio'), '65-2026'), dados(uid('apoio'), { numero: '64/2026' })));
+    await assertFails(setDoc(ref(como('apoio'), '64-2026'), dados(uid('apoio'))));
+    await assertFails(setDoc(ref(como('apoio'), '65-2026-tesouro'), dados(uid('apoio'), { numero: '64/2026' })));
+    await assertFails(setDoc(ref(como('apoio'), '64-2026-febom'), dados(uid('apoio'))));
+  });
+  it('exige a fonte', async () => {
+    const { fonte: _fonte, ...semFonte } = dados(uid('apoio'), { numero: '66/2026' });
+    await assertFails(setDoc(ref(como('apoio'), '66-2026'), semFonte));
+    await assertFails(setDoc(ref(como('apoio'), '66-2026-'), dados(uid('apoio'), { numero: '66/2026', fonte: '' })));
   });
   it('recusa número fora do formato, exercício diferente do ano, valor negativo e campo extra', async () => {
     await assertFails(setDoc(ref(como('apoio'), '010-2026'), dados(uid('apoio'), { numero: '010/2026' })));
@@ -89,19 +102,20 @@ describe('prds: cadastro com trava contra duplicidade', () => {
     await assertFails(setDoc(ref(como('apoio'), '73-2026'), dados(uid('master'), { numero: '73/2026' })));
   });
   it('edição: troca valor/validade, mas não o número nem o exercício', async () => {
-    await assertSucceeds(setDoc(ref(como('apoio'), '80-2026'), dados(uid('apoio'), { numero: '80/2026' })));
-    await assertSucceeds(updateDoc(ref(como('financeiro'), '80-2026'), { valor: 5000, estimativo: false, validade: '2027-07-24' }));
-    await assertFails(updateDoc(ref(como('financeiro'), '80-2026'), { numero: '81/2026' }));
-    await assertFails(updateDoc(ref(como('financeiro'), '80-2026'), { exercicio: 2025 }));
-    await assertFails(updateDoc(ref(como('fiscal'), '80-2026'), { valor: 2 }));
+    await assertSucceeds(setDoc(ref(como('apoio'), '80-2026-tesouro'), dados(uid('apoio'), { numero: '80/2026' })));
+    await assertSucceeds(updateDoc(ref(como('financeiro'), '80-2026-tesouro'), { valor: 5000, estimativo: false, validade: '2027-07-24' }));
+    await assertFails(updateDoc(ref(como('financeiro'), '80-2026-tesouro'), { numero: '81/2026' }));
+    await assertFails(updateDoc(ref(como('financeiro'), '80-2026-tesouro'), { fonte: 'FEBOM' }));
+    await assertFails(updateDoc(ref(como('financeiro'), '80-2026-tesouro'), { exercicio: 2025 }));
+    await assertFails(updateDoc(ref(como('fiscal'), '80-2026-tesouro'), { valor: 2 }));
   });
   it('todo usuário ativo lê; inativo e anônimo não; só master apaga', async () => {
-    await assertSucceeds(setDoc(ref(como('apoio'), '90-2026'), dados(uid('apoio'), { numero: '90/2026' })));
-    for (const p of PERFIS) await assertSucceeds(getDoc(ref(como(p), '90-2026')));
-    await assertFails(getDoc(ref(env.authenticatedContext('u_inativo', { email: 'inativo@teste.com' }).firestore(), '90-2026')));
-    await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(), '90-2026')));
-    await assertFails(deleteDoc(ref(como('apoio'), '90-2026')));
-    await assertSucceeds(deleteDoc(ref(como('master'), '90-2026')));
+    await assertSucceeds(setDoc(ref(como('apoio'), '90-2026-tesouro'), dados(uid('apoio'), { numero: '90/2026' })));
+    for (const p of PERFIS) await assertSucceeds(getDoc(ref(como(p), '90-2026-tesouro')));
+    await assertFails(getDoc(ref(env.authenticatedContext('u_inativo', { email: 'inativo@teste.com' }).firestore(), '90-2026-tesouro')));
+    await assertFails(getDoc(ref(env.unauthenticatedContext().firestore(), '90-2026-tesouro')));
+    await assertFails(deleteDoc(ref(como('apoio'), '90-2026-tesouro')));
+    await assertSucceeds(deleteDoc(ref(como('master'), '90-2026-tesouro')));
   });
 });
 
