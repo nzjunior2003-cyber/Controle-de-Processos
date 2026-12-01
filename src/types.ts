@@ -910,6 +910,9 @@ export interface Empenho {
   prdValor?: number;
   /** Só na origem: PAE (protocolo) do PRD/empenho. */
   paeOrigem?: string;
+  /** Anexo da NE (PDF enviado ao Drive): link seguro de leitura e nome do arquivo. */
+  anexoLink?: string;
+  anexoNome?: string;
   data?: string;
   observacao?: string;
   criado_em: string;
