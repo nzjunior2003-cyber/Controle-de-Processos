@@ -43,12 +43,12 @@ describe('execucaoEhCobranca', () => {
 });
 
 describe('mensagens', () => {
-  it('NF aguardando pagamento aponta pra fila do Financeiro', () => {
+  it('NF aguardando pagamento abre o contrato no Financeiro', () => {
     const n = montarNotificacaoNfAguardando({ nf: '123', valor: 1000, tipo: 'NF/Fatura' }, contrato, 'fin');
     expect(n.tipo).toBe('nf_aguardando_pagamento');
     expect(n.titulo).toContain('123');
     expect(n.titulo).toContain('529/2026');
-    expect(n.url).toContain('a-pagar');
+    expect(n.url).toBe(`/sistema/financeiro?contrato=${contrato.id}`);
   });
 
   it('andamento mostra a etapa; pago vira PAGO', () => {

@@ -77,7 +77,16 @@ interface LinhaOb {
  * PAE da fatura, NFs (ligadas às execuções que o fiscal já lançou), NEs de
  * origem/reforço que cobrem o valor, OBs e o andamento (setor + etapa).
  */
-export default function PagamentoForm() {
+interface PagamentoFormProps {
+  /** Contrato já escolhido (tela do contrato no Financeiro). */
+  contratoIdInicial?: string;
+  /** Dentro da tela do contrato: sem cabeçalho/cartão do contrato (já aparecem acima). */
+  embutido?: boolean;
+  /** Chamado ao salvar ou cancelar quando embutido. */
+  aoTerminar?: () => void;
+}
+
+export default function PagamentoForm({ contratoIdInicial, embutido = false, aoTerminar }: PagamentoFormProps = {}) {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const {
@@ -89,7 +98,7 @@ export default function PagamentoForm() {
   const emEdicao = !!id;
   const pagamento = id ? pagamentos.find((p) => p.id === id) : undefined;
 
-  const [contratoId, setContratoId] = useState(pagamento?.contratoId ?? searchParams.get('contratoId') ?? '');
+  const [contratoId, setContratoId] = useState(pagamento?.contratoId ?? contratoIdInicial ?? searchParams.get('contratoId') ?? '');
   const [competencia, setCompetencia] = useState(
     pagamento?.competencia ?? (pagamento?.dataPagamento ? pagamento.dataPagamento.slice(0, 7) : mesAtual()),
   );
@@ -376,7 +385,8 @@ export default function PagamentoForm() {
         await addPagamento(dados);
       }
 
-      navigate('/sistema/financeiro');
+      if (embutido) aoTerminar?.();
+      else navigate(`/sistema/financeiro?contrato=${contratoId}`);
     } catch (erro) {
       alert('Não foi possível salvar o pagamento: ' + (erro instanceof Error ? erro.message : String(erro)));
     } finally {
@@ -390,7 +400,7 @@ export default function PagamentoForm() {
     setExcluindo(true);
     try {
       await deletePagamento(id);
-      navigate('/sistema/financeiro');
+      navigate(`/sistema/financeiro?contrato=${contratoId}`);
     } catch (erro) {
       alert('Não foi possível excluir o pagamento: ' + (erro instanceof Error ? erro.message : String(erro)));
     } finally {
@@ -428,7 +438,8 @@ export default function PagamentoForm() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className={embutido ? 'space-y-6' : 'max-w-4xl mx-auto space-y-6'}>
+      {!embutido && (
       <div className="flex items-center space-x-4">
         <button
           onClick={() => navigate(-1)}
@@ -456,12 +467,13 @@ export default function PagamentoForm() {
           </button>
         )}
       </div>
+      )}
 
       <form onSubmit={handleSalvar} className="space-y-6">
         <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
           <h2 className="text-sm font-semibold text-gray-900 mb-4">Fatura</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {contrato && (
+            {!embutido && contrato && (
               <div className="md:col-span-2 rounded-md bg-gray-50 border border-gray-200 p-4 text-sm space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-semibold text-gray-900">Contrato {contrato.numero} — {contrato.empresa}</p>
@@ -680,6 +692,22 @@ export default function PagamentoForm() {
 
           <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
+              <label htmlFor="setorAtual" className="block text-sm font-medium text-gray-700">Setor atual</label>
+              <input type="text" id="setorAtual" list="setores-pagamento" value={setorAtual} onChange={(e) => setSetorAtual(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: GAB" />
+              <datalist id="setores-pagamento">
+                {SETORES_PAGAMENTO.map((s) => <option key={s} value={s} />)}
+              </datalist>
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="etapa" className="block text-sm font-medium text-gray-700">Status do processo (etapa)</label>
+              <input type="text" id="etapa" list="etapas-pagamento" value={etapa} onChange={(e) => setEtapa(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: P/ ASS DE NE + OB" />
+              <datalist id="etapas-pagamento">
+                {ETAPAS_PAGAMENTO.map((x) => <option key={x} value={x} />)}
+              </datalist>
+            </div>
+          </div>
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
               <label htmlFor="status" className="block text-sm font-medium text-gray-700">Status</label>
               <select id="status" value={status} onChange={(e) => setStatus(e.target.value as StatusPagamento)} className={`${CLASSE_INPUT} bg-white`}>
                 {(Object.keys(STATUS_PAGAMENTO_LABELS) as StatusPagamento[]).map((s) => (
@@ -701,11 +729,15 @@ export default function PagamentoForm() {
               </label>
             </div>
           </div>
+            <div className="mt-6">
+              <label htmlFor="observacao" className="block text-sm font-medium text-gray-700">Observações</label>
+              <textarea id="observacao" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={CLASSE_INPUT} />
+            </div>
           <p className="mt-2 text-xs text-gray-500">Só <strong>Pago</strong> (concluído) desconta do saldo financeiro do contrato e avisa o fiscal ao salvar. Arquivado não entra em nenhuma soma.</p>
         </section>
 
         <details className="bg-white shadow-sm rounded-lg border border-gray-200 p-6 group">
-          <summary className="cursor-pointer text-sm font-semibold text-gray-900">Dados complementares (impostos, dotação, classificação, andamento, comprovante e observações)</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-gray-900">Dados complementares (impostos, dotação, classificação, histórico, comprovante)</summary>
           <p className="mt-1 text-xs text-gray-500">Tudo o que já existia no pagamento continua aqui, recolhido para deixar a tela mais simples.</p>
           <div className="mt-5 space-y-5">
         <section className="rounded-md border border-gray-200 p-4">
@@ -860,20 +892,6 @@ export default function PagamentoForm() {
           <h3 className="text-sm font-semibold text-gray-900 mb-4">Andamento</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <label htmlFor="setorAtual" className="block text-sm font-medium text-gray-700">Setor atual</label>
-              <input type="text" id="setorAtual" list="setores-pagamento" value={setorAtual} onChange={(e) => setSetorAtual(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: GAB" />
-              <datalist id="setores-pagamento">
-                {SETORES_PAGAMENTO.map((s) => <option key={s} value={s} />)}
-              </datalist>
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="etapa" className="block text-sm font-medium text-gray-700">Etapa / o que falta</label>
-              <input type="text" id="etapa" list="etapas-pagamento" value={etapa} onChange={(e) => setEtapa(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: P/ ASS DE NE + OB" />
-              <datalist id="etapas-pagamento">
-                {ETAPAS_PAGAMENTO.map((x) => <option key={x} value={x} />)}
-              </datalist>
-            </div>
-            <div>
               <label htmlFor="autenticadoPor" className="block text-sm font-medium text-gray-700">Autenticado por</label>
               <input type="text" id="autenticadoPor" value={autenticadoPor} onChange={(e) => setAutenticadoPor(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: DTIC" />
             </div>
@@ -900,10 +918,6 @@ export default function PagamentoForm() {
               <label htmlFor="anexoLink" className="block text-sm font-medium text-gray-700">Comprovante (link)</label>
               <input type="text" id="anexoLink" value={anexoLink} onChange={(e) => setAnexoLink(e.target.value)} className={CLASSE_INPUT} placeholder="https://..." />
             </div>
-            <div className="md:col-span-2">
-              <label htmlFor="observacao" className="block text-sm font-medium text-gray-700">Observações</label>
-              <textarea id="observacao" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={CLASSE_INPUT} />
-            </div>
           </div>
         </section>
 
@@ -911,7 +925,7 @@ export default function PagamentoForm() {
         </details>
 
         <div className="flex justify-end space-x-3">
-          <button type="button" onClick={() => navigate(-1)} className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50">
+          <button type="button" onClick={() => (embutido ? aoTerminar?.() : navigate(-1))} className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50">
             Cancelar
           </button>
           <button type="submit" disabled={salvando} className="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-red-700 hover:bg-red-800 disabled:bg-gray-400 disabled:cursor-not-allowed">

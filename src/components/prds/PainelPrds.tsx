@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Paperclip, Plus, X } from 'lucide-react';
+import { abrirLink } from '../../lib/linksSeguros';
 import { useApp } from '../../context/AppContext';
 import { formatarMoeda } from '../../lib/contratos';
 import { MENSAGEM_FONTE_PRD, OPCOES_FONTE_PRD, listarPrdsDoContrato, normalizarPrd, podeRegistrarPrd, slugFonte } from '../../lib/prds';
@@ -48,14 +49,35 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
         <p className="mt-2 text-sm text-gray-500">Nenhum PRD registrado.</p>
       ) : (
         <ul className="mt-2 divide-y divide-gray-100 text-sm">
-          {lista.map((p) => (
-            <li key={p.id} className="py-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
-              <span className="font-medium">PRD {p.numero}{p.fonte ? ` (${p.fonte})` : ''}</span>
-              <span>{p.valor !== undefined && p.valor !== null ? formatarMoeda(p.valor) : ''}{p.estimativo ? ' (estimativo)' : ''}</span>
-              {p.validade && <span className="text-gray-500">até {formatarData(p.validade)}</span>}
-              {p.paeOrigem && <span className="text-gray-500">PAE {p.paeOrigem}</span>}
-            </li>
-          ))}
+          {lista.map((p) => {
+            const origens = idContrato ? empenhos.filter((e) => e.contratoId === idContrato && e.tipo === 'origem' && normalizarPrd(e.prd ?? '') === p.numero) : [];
+            const reforcos = empenhos.filter((e) => e.contratoId === idContrato && e.tipo !== 'origem' && origens.some((o) => o.id === e.neOrigemId));
+            return (
+              <li key={p.id} className="py-2">
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                  <span className="font-medium">PRD {p.numero}{p.fonte ? ` (${p.fonte})` : ''}</span>
+                  <span>{p.valor !== undefined && p.valor !== null ? formatarMoeda(p.valor) : ''}{p.estimativo ? ' (estimativo)' : ''}</span>
+                  {p.validade && <span className="text-gray-500">até {formatarData(p.validade)}</span>}
+                  {p.paeOrigem && <span className="text-gray-500">PAE {p.paeOrigem}</span>}
+                </div>
+                {origens.length > 0 && (
+                  <div className="mt-0.5 text-xs text-gray-600 flex flex-wrap gap-x-4 gap-y-0.5">
+                    {origens.map((o) => (
+                      <span key={o.id} className="inline-flex items-center gap-1">
+                        NE original {o.numero} — {formatarMoeda(o.valor)}
+                        {o.anexoLink && (
+                          <button type="button" onClick={() => abrirLink(o.anexoLink)} className="inline-flex items-center text-red-700 hover:underline" title={o.anexoNome || 'Abrir anexo da NE'}>
+                            <Paperclip className="h-3.5 w-3.5" />{o.anexoNome || 'anexo'}
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    <span>{reforcos.length ? `Reforços: ${reforcos.map((r) => `${r.numero} (${formatarMoeda(r.valor)})`).join(', ')}` : 'sem reforços'}</span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {aberto && <NovoPrdModal contratoId={idContrato} processoId={idProcesso} onFechar={() => setAberto(false)} />}

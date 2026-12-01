@@ -74,9 +74,14 @@ describe('PagamentoForm (novo pagamento)', () => {
     montar();
     const det = screen.getByText(/Dados complementares/).closest('details')!;
     expect(within(det).getByText('Impostos')).toBeTruthy();
-    expect(within(det).getByText('Andamento')).toBeTruthy();
-    expect(within(det).getByLabelText('Setor atual')).toBeTruthy();
+    expect(within(det).getByLabelText('Autenticado por')).toBeTruthy();
+    expect(within(det).getByLabelText(/Comprovante/)).toBeTruthy();
     expect(det.hasAttribute('open')).toBe(false);
+    // setor, etapa e observações ficam à vista, na seção Pagamento
+    expect(within(det).queryByLabelText('Setor atual')).toBeNull();
+    expect(screen.getByLabelText('Setor atual')).toBeTruthy();
+    expect(screen.getByLabelText('Status do processo (etapa)')).toBeTruthy();
+    expect(screen.getByLabelText('Observações')).toBeTruthy();
   });
 
   it('cadastrar Nota de Reforço pela janelinha: grava ligada ao PRD escolhido e já marca na fatura', async () => {
