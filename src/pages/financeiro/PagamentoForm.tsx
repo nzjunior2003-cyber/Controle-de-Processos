@@ -24,7 +24,6 @@ import {
   reforcoNecessario,
   registrarAndamento,
   saldoDoExercicio,
-  somaDocumentos,
   statusDoPagamento,
   totaisPorMes,
   valorAPagarDoContrato,
@@ -41,7 +40,7 @@ import {
 } from '../../types';
 
 const CLASSE_INPUT =
-  'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-2 px-3 border';
+  'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-1.5 px-2.5 border';
 const CLASSE_INPUT_LINHA =
   'block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-1.5 px-2 border';
 
@@ -56,6 +55,11 @@ interface LinhaDocumento {
   valor: string;
   execucaoId: string;
 }
+/** Soma dos valores digitados nas NFs (vazio quando nenhuma tem valor). */
+const somarNfs = (lista: { valor: string }[]): string => {
+  const soma = Math.round(lista.reduce((acc, d) => acc + (paraNumero(d.valor) ?? 0), 0) * 100) / 100;
+  return soma > 0 ? String(soma) : '';
+};
 interface LinhaImposto {
   nome: string;
   base: string;
@@ -107,14 +111,19 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
   const [classificacao, setClassificacao] = useState<ClassificacaoOrcamentaria>(pagamento?.classificacao ?? {});
   const [paeFatura, setPaeFatura] = useState(pagamento?.paeFatura ?? '');
   const [documentos, setDocumentos] = useState<LinhaDocumento[]>(
-    (pagamento?.documentos ?? []).map((d) => ({
-      tipo: d.tipo,
-      numero: d.numero,
-      valor: numeroOuVazio(d.valor),
-      execucaoId: d.execucaoId ?? '',
-    })),
+    pagamento
+      ? (pagamento.documentos ?? []).map((d) => ({
+          tipo: d.tipo,
+          numero: d.numero,
+          valor: numeroOuVazio(d.valor),
+          execucaoId: d.execucaoId ?? '',
+        }))
+      // Pagamento novo: já vem uma linha de NF em branco, para digitar direto.
+      : [{ tipo: 'NF', numero: '', valor: '', execucaoId: '' }],
   );
   const [valorTotal, setValorTotal] = useState(pagamento ? numeroOuVazio(valorDoPagamento(pagamento)) : '');
+  // Um valor só para a fatura (caso comum) ou o valor de cada NF (o total vira a soma).
+  const [valorPorNf, setValorPorNf] = useState(pagamento ? (pagamento.documentos ?? []).some((d) => d.valor !== undefined) : false);
   const [empenhoIds, setEmpenhoIds] = useState<string[]>(pagamento?.empenhoIds ?? []);
   const [ordens, setOrdens] = useState<LinhaOb[]>(
     pagamento?.ordensBancarias?.map((o) => ({ numero: o.numero, documento: o.documento ?? '', valor: numeroOuVazio(o.valor), data: paraDataInput(o.data) })) ??
@@ -141,6 +150,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
 
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+  const CLASSE_SECAO = embutido ? 'bg-white rounded-md border border-gray-200 p-4' : 'bg-white shadow-sm rounded-lg border border-gray-200 p-6';
   const [reforcoAberto, setReforcoAberto] = useState(false);
   const [origemAberta, setOrigemAberta] = useState(false);
 
@@ -258,8 +268,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       ...(l.contaContabil.trim() ? { contaContabil: l.contaContabil.trim() } : {}),
     }));
   const documentosParaValidar = documentos.map((d) => ({ tipo: d.tipo, numero: d.numero, valor: paraNumero(d.valor) }));
-  const diferenca = diferencaDocumentos({ valorTotal: paraNumero(valorTotal), documentos: documentosParaValidar });
-  const somaNfs = somaDocumentos({ documentos: documentosParaValidar });
+  const diferenca = valorPorNf ? diferencaDocumentos({ valorTotal: paraNumero(valorTotal), documentos: documentosParaValidar }) : null;
 
   const saldoNe = useMemo(
     () => saldoDoExercicio(contratoId, exercicio, empenhos, pagamentos.filter((p) => p.id !== id)),
@@ -279,23 +288,25 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
   const aPagar = contratoId
     ? valorAPagarDoContrato(contratoId, execucoes, pagamentos.filter((p) => p.id !== id))
     : 0;
-  const incluirNf = (x: ExecucaoContrato) =>
-    setDocumentos((anterior) =>
-      anterior.some((d) => d.execucaoId === x.id)
-        ? anterior
-        : [
-            ...anterior.filter((d) => d.numero.trim() !== '' || d.execucaoId),
-            { tipo: 'NF', numero: x.nf, valor: String(x.valor), execucaoId: x.id },
-          ],
-    );
+  const incluirNf = (x: ExecucaoContrato) => {
+    if (documentos.some((d) => d.execucaoId === x.id)) return;
+    const novos = [
+      ...documentos.filter((d) => d.numero.trim() !== '' || d.execucaoId),
+      { tipo: 'NF' as const, numero: x.nf, valor: String(x.valor), execucaoId: x.id },
+    ];
+    setDocumentos(novos);
+    // A NF do fiscal já tem valor: passa a valer o valor de cada NF e o total é a soma
+    // (só se todas as NFs informadas têm valor; senão o total digitado é preservado).
+    if (novos.filter((d) => d.numero.trim() !== '').every((d) => d.valor.trim() !== '')) {
+      setValorPorNf(true);
+      setValorTotal(somarNfs(novos));
+    }
+  };
 
-  const atualizarDocumento = (indice: number, mudanca: Partial<LinhaDocumento>) =>
-    setDocumentos((anterior) => anterior.map((d, i) => (i === indice ? { ...d, ...mudanca } : d)));
-
-  const vincularExecucao = (indice: number, execucaoId: string) => {
-    const execucao = execucoes.find((e) => e.id === execucaoId);
-    if (!execucao) return atualizarDocumento(indice, { execucaoId: '' });
-    atualizarDocumento(indice, { execucaoId, numero: execucao.nf, valor: String(execucao.valor), tipo: 'NF' });
+  const atualizarDocumento = (indice: number, mudanca: Partial<LinhaDocumento>) => {
+    const novos = documentos.map((d, i) => (i === indice ? { ...d, ...mudanca } : d));
+    setDocumentos(novos);
+    if (valorPorNf && mudanca.valor !== undefined) setValorTotal(somarNfs(novos));
   };
 
   const atualizarOb = (indice: number, mudanca: Partial<LinhaOb>) =>
@@ -329,7 +340,11 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contratoId || !competencia || valorTotal === '') return;
+    if (!contratoId || !competencia) return;
+    if (valorTotal === '') {
+      alert('Informe o valor da fatura (ou o valor de cada NF).');
+      return;
+    }
 
     setSalvando(true);
     try {
@@ -337,7 +352,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       const documentosLimpos: DocumentoPagamento[] = documentos
         .filter((d) => d.numero.trim() !== '')
         .map((d) => {
-          const valor = paraNumero(d.valor);
+          const valor = valorPorNf ? paraNumero(d.valor) : undefined;
           return {
             tipo: d.tipo,
             numero: d.numero.trim(),
@@ -469,12 +484,12 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
       </div>
       )}
 
-      <form onSubmit={handleSalvar} className="space-y-6">
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <h2 className="text-sm font-semibold text-gray-900 mb-4">Fatura</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <form onSubmit={handleSalvar} className={embutido ? 'space-y-3' : 'space-y-6'}>
+        <section className={CLASSE_SECAO}>
+          <h2 className="text-sm font-semibold text-gray-900 mb-3">Fatura</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {!embutido && contrato && (
-              <div className="md:col-span-2 rounded-md bg-gray-50 border border-gray-200 p-4 text-sm space-y-2">
+              <div className="col-span-full rounded-md bg-gray-50 border border-gray-200 p-4 text-sm space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-semibold text-gray-900">Contrato {contrato.numero} — {contrato.empresa}</p>
                   {!emEdicao && (
@@ -515,12 +530,37 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                 </p>
               )}
             </div>
+            <div>
+              <label htmlFor="valorTotal" className="block text-sm font-medium text-gray-700">
+                Valor da fatura (R$) <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number"
+                id="valorTotal"
+                required
+                step="0.01"
+                min="0"
+                value={valorTotal}
+                readOnly={valorPorNf}
+                onChange={(e) => setValorTotal(e.target.value)}
+                className={`${CLASSE_INPUT}${valorPorNf ? ' bg-gray-50 text-gray-600' : ''}`}
+              />
+              {valorPorNf && <p className="mt-1 text-xs text-gray-500">Soma dos valores das NFs.</p>}
+            </div>
+            {diferenca !== null && diferenca !== 0 && (
+              <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 col-span-full">
+                O valor da fatura difere da soma das NFs em <strong>{formatarMoeda(Math.abs(diferenca))}</strong>{' '}
+                ({diferenca > 0 ? 'fatura maior' : 'NFs somam mais'}). Confira antes de salvar.
+              </div>
+            )}
           </div>
-        </section>
 
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-gray-900">NF / Fatura e valor</h2>
+          <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between mb-2">
+            <h3 className="text-sm font-semibold text-gray-900">NF / Fatura e valor</h3>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={() => setValorPorNf((v) => !v)} className="text-xs font-medium text-gray-600 hover:text-red-700 hover:underline">
+                {valorPorNf ? 'Usar um valor só para a fatura' : 'Informar o valor de cada NF'}
+              </button>
             <button
               type="button"
               onClick={() => setDocumentos((anterior) => [...anterior, { tipo: 'NF', numero: '', valor: '', execucaoId: '' }])}
@@ -528,80 +568,56 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
             >
               <PlusCircle className="h-4 w-4 mr-1" /> Adicionar NF
             </button>
+            </div>
           </div>
           {documentos.length === 0 && (
-            <p className="text-sm text-gray-500">Nenhuma NF informada. Uma fatura pode reunir várias NFs sob o mesmo PAE.</p>
+            <p className="text-sm text-gray-500">Informe a NF/Fatura. Uma fatura pode reunir várias NFs sob o mesmo PAE.</p>
           )}
-          <div className="space-y-3">
+          <div className="space-y-2">
             {documentos.map((d, i) => (
-              <div key={i} className="grid grid-cols-12 gap-2 items-start">
-                <select value={d.tipo} onChange={(e) => atualizarDocumento(i, { tipo: e.target.value as DocumentoPagamento['tipo'] })} className={`${CLASSE_INPUT_LINHA} bg-white col-span-6 md:col-span-2`} aria-label="Tipo do documento">
-                  {(['NF', 'Fatura', 'Recibo', 'Outro'] as const).map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-                <input type="text" value={d.numero} onChange={(e) => atualizarDocumento(i, { numero: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-6 md:col-span-3`} placeholder="Nº" aria-label="Número do documento" />
-                <input type="number" step="0.01" min="0" value={d.valor} onChange={(e) => atualizarDocumento(i, { valor: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-6 md:col-span-2`} placeholder="Valor (R$)" aria-label="Valor do documento" />
-                <select value={d.execucaoId} onChange={(e) => vincularExecucao(i, e.target.value)} className={`${CLASSE_INPUT_LINHA} bg-white col-span-5 md:col-span-4`} aria-label="Execução lançada pelo fiscal">
-                  <option value="">Sem vínculo com execução</option>
-                  {execucoes.filter((x) => x.id === d.execucaoId).map((x) => (
-                    <option key={x.id} value={x.id}>NF {x.nf} — {formatarMoeda(x.valor)}</option>
-                  ))}
-                  {execucoesDisponiveis.filter((x) => x.id !== d.execucaoId).map((x) => (
-                    <option key={x.id} value={x.id}>NF {x.nf} — {formatarMoeda(x.valor)}</option>
-                  ))}
-                </select>
-                <button type="button" onClick={() => setDocumentos((anterior) => anterior.filter((_, idx) => idx !== i))} className="col-span-1 p-1.5 text-gray-400 hover:text-red-600" title="Remover">
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <div className="w-28">
+                  <select value={d.tipo} onChange={(e) => atualizarDocumento(i, { tipo: e.target.value as DocumentoPagamento['tipo'] })} className={`${CLASSE_INPUT_LINHA} bg-white`} aria-label="Tipo do documento">
+                    {(['NF', 'Fatura', 'Recibo', 'Outro'] as const).map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div className="w-48">
+                  <input type="text" value={d.numero} onChange={(e) => atualizarDocumento(i, { numero: e.target.value })} className={CLASSE_INPUT_LINHA} placeholder="Nº" aria-label="Número do documento" />
+                </div>
+                {valorPorNf && (
+                  <div className="w-36">
+                    <input type="number" step="0.01" min="0" value={d.valor} onChange={(e) => atualizarDocumento(i, { valor: e.target.value })} className={CLASSE_INPUT_LINHA} placeholder="Valor (R$)" aria-label="Valor do documento" />
+                  </div>
+                )}
+                <button type="button" onClick={() => setDocumentos((anterior) => anterior.filter((_, idx) => idx !== i))} className="p-1.5 text-gray-400 hover:text-red-600" title="Remover">
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
           </div>
-          {contratoId && (
-            <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3">
-              <p className="text-xs font-medium text-amber-900">
-                NFs lançadas pelo fiscal e ainda sem pagamento ({execucoesDisponiveis.length})
+          {contratoId && execucoesDisponiveis.length > 0 && (
+            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-xs font-semibold text-amber-900">
+                Aguardando pagamento — NF/Fatura já lançada pelo fiscal ({execucoesDisponiveis.length})
               </p>
-              {execucoesDisponiveis.length === 0 ? (
-                <p className="text-xs text-amber-800 mt-1">Nenhuma pendente — digite a NF manualmente acima.</p>
-              ) : (
-                <ul className="mt-2 space-y-1">
-                  {execucoesDisponiveis.map((x) => {
-                    const incluida = documentos.some((d) => d.execucaoId === x.id);
-                    return (
-                      <li key={x.id} className="flex items-center justify-between text-xs text-gray-700">
-                        <span>NF {x.nf} — {formatarMoeda(x.valor)} <span className="text-gray-400">({new Date(x.data).toLocaleDateString('pt-BR')})</span></span>
-                        <button type="button" disabled={incluida} onClick={() => incluirNf(x)} className="font-medium text-red-700 hover:underline disabled:text-gray-400 disabled:no-underline">
-                          {incluida ? 'incluída' : 'incluir'}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              <ul className="mt-1.5 space-y-1">
+                {execucoesDisponiveis.map((x) => {
+                  const incluida = documentos.some((d) => d.execucaoId === x.id);
+                  return (
+                    <li key={x.id} className="flex items-center justify-between text-xs text-gray-700">
+                      <span>NF {x.nf} — {formatarMoeda(x.valor)} <span className="text-gray-400">({new Date(x.data).toLocaleDateString('pt-BR')})</span></span>
+                      <button type="button" disabled={incluida} onClick={() => incluirNf(x)} className="font-medium text-red-700 hover:underline disabled:text-gray-400 disabled:no-underline">
+                        {incluida ? 'incluída' : 'incluir'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
-
-          <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label htmlFor="valorTotal" className="block text-sm font-medium text-gray-700">
-                Valor da fatura (R$) <span className="text-red-500">*</span>
-              </label>
-              <input type="number" id="valorTotal" required step="0.01" min="0" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} className={CLASSE_INPUT} />
-              {documentos.length > 0 && somaNfs > 0 && (
-                <button type="button" onClick={() => setValorTotal(String(Math.round(somaNfs * 100) / 100))} className="mt-1 text-xs text-red-700 hover:underline">
-                  Usar a soma das NFs ({formatarMoeda(somaNfs)})
-                </button>
-              )}
-            </div>
-            {diferenca !== null && diferenca !== 0 && (
-              <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800 self-start">
-                O valor da fatura difere da soma das NFs em <strong>{formatarMoeda(Math.abs(diferenca))}</strong>{' '}
-                ({diferenca > 0 ? 'fatura maior' : 'NFs somam mais'}). Confira antes de salvar.
-              </div>
-            )}
-          </div>
         </section>
 
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
+        <section className={CLASSE_SECAO}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-semibold text-gray-900">
               {contratoEstimativo ? 'NE original (PRD) e Notas de Reforço que cobrem a fatura' : 'Notas de Empenho (NE) que cobrem a fatura'}
@@ -619,6 +635,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
             <p className="text-sm text-gray-500">Nenhuma NE cadastrada para este contrato em {exercicio}. Cadastre o empenho original (PRD) e, se for o caso, as Notas de Reforço.</p>
           ) : (
             <div className="space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {gruposNe.map(({ origem, reforcos }) => (
                 <div key={origem?.id ?? 'sem-origem'} className="rounded-md border border-gray-200 p-3">
                   {origem ? (
@@ -647,7 +664,8 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                   )}
                 </div>
               ))}
-              <div className="rounded-md bg-gray-50 border border-gray-200 p-3 text-sm text-gray-700 space-y-1">
+              </div>
+              <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2 text-sm text-gray-700 flex flex-wrap gap-x-6 gap-y-1">
                 <p>Empenhado no exercício (PRDs + notas de reforço): <strong>{formatarMoeda(saldoNe.empenhado)}</strong></p>
                 <p>Já comprometido por outras faturas: <strong>{formatarMoeda(saldoNe.comprometido)}</strong></p>
                 <p>Saldo de empenho: <strong className={saldoNe.saldo < 0 ? 'text-red-700' : ''}>{formatarMoeda(saldoNe.saldo)}</strong></p>
@@ -663,8 +681,8 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
           )}
         </section>
 
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-4">
+        <section className={CLASSE_SECAO}>
+          <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-900">Pagamento — OB, status e autenticação</h2>
             <button type="button" onClick={() => setOrdens((anterior) => [...anterior, { numero: '', documento: '', valor: '', data: '' }])} className="inline-flex items-center text-sm font-medium text-red-700 hover:underline">
               <PlusCircle className="h-4 w-4 mr-1" /> Adicionar OB
@@ -690,7 +708,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
             ))}
           </div>
 
-          <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(7rem,1fr)_minmax(10rem,2fr)_minmax(9rem,1.2fr)_minmax(7rem,1fr)_auto] gap-4">
             <div>
               <label htmlFor="setorAtual" className="block text-sm font-medium text-gray-700">Setor atual</label>
               <input type="text" id="setorAtual" list="setores-pagamento" value={setorAtual} onChange={(e) => setSetorAtual(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: GAB" />
@@ -698,15 +716,13 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                 {SETORES_PAGAMENTO.map((s) => <option key={s} value={s} />)}
               </datalist>
             </div>
-            <div className="md:col-span-2">
+            <div>
               <label htmlFor="etapa" className="block text-sm font-medium text-gray-700">Status do processo (etapa)</label>
               <input type="text" id="etapa" list="etapas-pagamento" value={etapa} onChange={(e) => setEtapa(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: P/ ASS DE NE + OB" />
               <datalist id="etapas-pagamento">
                 {ETAPAS_PAGAMENTO.map((x) => <option key={x} value={x} />)}
               </datalist>
             </div>
-          </div>
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label htmlFor="status" className="block text-sm font-medium text-gray-700">Status</label>
               <select id="status" value={status} onChange={(e) => setStatus(e.target.value as StatusPagamento)} className={`${CLASSE_INPUT} bg-white`}>
@@ -722,26 +738,26 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                 <option value="sim">Sim</option>
               </select>
             </div>
-            <div className="flex items-center md:pt-6">
+            <div className="flex items-end pb-1.5 whitespace-nowrap">
               <label htmlFor="concluido" className="inline-flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
                 <input id="concluido" type="checkbox" checked={status === 'pago'} onChange={alternarConcluido} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
                 Marcar como concluído
               </label>
             </div>
           </div>
-            <div className="mt-6">
+            <div className="mt-4">
               <label htmlFor="observacao" className="block text-sm font-medium text-gray-700">Observações</label>
               <textarea id="observacao" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={CLASSE_INPUT} />
             </div>
           <p className="mt-2 text-xs text-gray-500">Só <strong>Pago</strong> (concluído) desconta do saldo financeiro do contrato e avisa o fiscal ao salvar. Arquivado não entra em nenhuma soma.</p>
         </section>
 
-        <details className="bg-white shadow-sm rounded-lg border border-gray-200 p-6 group">
+        <details className={`${CLASSE_SECAO} group`}>
           <summary className="cursor-pointer text-sm font-semibold text-gray-900">Dados complementares (impostos, dotação, classificação, histórico, comprovante)</summary>
           <p className="mt-1 text-xs text-gray-500">Tudo o que já existia no pagamento continua aqui, recolhido para deixar a tela mais simples.</p>
-          <div className="mt-5 space-y-5">
+          <div className="mt-4 space-y-4">
         <section className="rounded-md border border-gray-200 p-4">
-          <h3 className="text-sm font-semibold text-gray-900 mb-4">Fonte, classificação e dotação</h3>
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Fonte, classificação e dotação</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label htmlFor="fonteRecurso" className="block text-sm font-medium text-gray-700">Fonte do Recurso</label>
@@ -889,7 +905,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
         </section>
 
         <section className="rounded-md border border-gray-200 p-4">
-          <h3 className="text-sm font-semibold text-gray-900 mb-4">Andamento</h3>
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Andamento</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label htmlFor="autenticadoPor" className="block text-sm font-medium text-gray-700">Autenticado por</label>

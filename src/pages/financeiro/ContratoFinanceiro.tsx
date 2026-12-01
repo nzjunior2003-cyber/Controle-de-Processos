@@ -59,8 +59,8 @@ export default function ContratoFinanceiro({ contratoId, onVoltar }: { contratoI
       </section>
 
       {podeLancar && (
-        <section aria-label="Novo pagamento" className="rounded-lg border-2 border-red-700 bg-white p-4 sm:p-6">
-          <h2 className="text-lg font-semibold text-red-700 mb-4">Novo pagamento</h2>
+        <section aria-label="Novo pagamento" className="rounded-lg border-2 border-red-700 bg-white p-3 sm:p-4">
+          <h2 className="text-lg font-semibold text-red-700 mb-3">Novo pagamento</h2>
           <PagamentoForm key={formulario} contratoIdInicial={contrato.id} embutido aoTerminar={() => setFormulario((n) => n + 1)} />
         </section>
       )}
