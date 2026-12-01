@@ -47,6 +47,8 @@ export function CabecalhoContrato({ contrato, exercicio, pagamentosDoContrato }:
         </div>
       </div>
       <div className="mt-3 pt-3 border-t border-dashed border-gray-200 text-xs text-gray-500 flex flex-wrap gap-x-5 gap-y-1">
+        {item('Vigência', contrato.inicioVigencia && contrato.fimVigencia ? `${formatarData(contrato.inicioVigencia)} a ${formatarData(contrato.fimVigencia)}` : undefined)}
+        {item('Fiscal', contrato.fiscalTitular)}
         {item('Fonte', dotacao?.fonteCodigo ?? dotacao?.fonteRecurso ?? contrato.fonteRecurso)}
         {item('Plano interno', dotacao?.planoInterno)}
         {item('Natureza', dotacao?.naturezaDespesa)}

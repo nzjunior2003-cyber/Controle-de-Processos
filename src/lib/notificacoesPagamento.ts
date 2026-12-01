@@ -41,7 +41,7 @@ export function montarNotificacaoNfAguardando(
     tipo: 'nf_aguardando_pagamento',
     titulo: `${execucao.tipo ?? 'NF/Fatura'} ${execucao.nf} aguardando pagamento — Contrato ${contrato.numero}`,
     corpo: `${contrato.empresa}: ${formatarMoeda(execucao.valor)} lançada pelo fiscal.`,
-    url: `/sistema/financeiro?aba=a-pagar`,
+    url: `/sistema/financeiro?contrato=${contrato.id}`,
     lida: false,
     criado_em: new Date().toISOString(),
   };

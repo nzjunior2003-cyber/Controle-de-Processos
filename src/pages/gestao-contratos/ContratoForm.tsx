@@ -1328,7 +1328,7 @@ export default function ContratoForm() {
             <h2 className="text-base font-medium text-gray-900">Pagamentos (Financeiro)</h2>
             {(usuarioAtual?.perfil === 'master' || usuarioAtual?.perfil === 'financeiro') && (
               <Link
-                to={`/sistema/financeiro/pagamentos/novo?contratoId=${contrato.id}`}
+                to={`/sistema/financeiro?contrato=${contrato.id}`}
                 className="text-sm font-medium text-red-700 hover:underline"
               >
                 Lançar novo pagamento
