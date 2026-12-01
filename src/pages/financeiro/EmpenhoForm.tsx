@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import AnexoNe from '../../components/financeiro/AnexoNe';
+import { listarPrdsDoContrato } from '../../lib/prds';
 import type { TipoEmpenho } from '../../types';
 
 const ANO_ATUAL = new Date().getFullYear();
@@ -17,7 +19,7 @@ const paraDataInput = (isoOuVazio?: string) => (isoOuVazio ? isoOuVazio.split('T
 export default function EmpenhoForm() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const { empenhos, contratos, dotacoes, addEmpenho, updateEmpenho, deleteEmpenho, usuarioAtual } = useApp();
+  const { empenhos, contratos, dotacoes, prds, processos, addEmpenho, updateEmpenho, deleteEmpenho, usuarioAtual } = useApp();
   const navigate = useNavigate();
 
   const emEdicao = !!id;
@@ -34,6 +36,8 @@ export default function EmpenhoForm() {
   const [paeOrigem, setPaeOrigem] = useState(empenho?.paeOrigem ?? '');
   const [data, setData] = useState(paraDataInput(empenho?.data));
   const [observacao, setObservacao] = useState(empenho?.observacao ?? '');
+  const [prdNumero, setPrdNumero] = useState(empenho?.prd ?? '');
+  const [anexo, setAnexo] = useState<{ link: string; nome: string }>({ link: empenho?.anexoLink ?? '', nome: empenho?.anexoNome ?? '' });
 
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
@@ -42,6 +46,13 @@ export default function EmpenhoForm() {
   const origensDoContrato = empenhos.filter(
     (e) => e.contratoId === contratoId && e.tipo === 'origem' && e.exercicio === exercicio && e.id !== id,
   );
+
+  const contratoSelecionado = contratos.find((c) => c.id === contratoId);
+  const prdsDoContrato = useMemo(
+    () => listarPrdsDoContrato(contratoId, processos.find((p) => p.numero_processo === contratoSelecionado?.pae)?.id, { prds, processos, empenhos, contratos }),
+    [contratoId, contratoSelecionado?.pae, prds, processos, empenhos, contratos],
+  );
+  const prdEscolhido = prdsDoContrato.find((p) => p.numero === prdNumero);
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,6 +71,8 @@ export default function EmpenhoForm() {
         dotacaoId,
         data: data ? new Date(data).toISOString() : '',
         observacao,
+        anexoLink: anexo.link,
+        anexoNome: anexo.nome,
       };
       const especifico =
         tipo === 'origem'
@@ -67,6 +80,9 @@ export default function EmpenhoForm() {
               estimativo,
               paeOrigem,
               neOrigemId: '',
+              prd: prdNumero,
+              prdValor: prdEscolhido?.valor ?? empenho?.prdValor,
+              prdValidade: prdEscolhido?.validade ?? empenho?.prdValidade,
             }
           : { neOrigemId, paeOrigem: '' };
 
@@ -214,12 +230,31 @@ export default function EmpenhoForm() {
                     Despesa estimativa (valor mensal não fixo — cada fatura exige uma Nota de Reforço)
                   </label>
                 </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="prdNumero" className="block text-sm font-medium text-gray-700">PRD deste empenho original</label>
+                  <select id="prdNumero" value={prdNumero} onChange={(e) => setPrdNumero(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
+                    <option value="">Não informado</option>
+                    {prdNumero && !prdsDoContrato.some((p) => p.numero === prdNumero) && <option value={prdNumero}>PRD {prdNumero}</option>}
+                    {prdsDoContrato.map((p) => <option key={p.id} value={p.numero}>PRD {p.numero}{p.fonte ? ` (${p.fonte})` : ''}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-gray-500">Cada PRD tem o seu empenho original. Registre PRDs novos em Pagamentos (visão "Um contrato") ou no processo, no Apoio e Suprimento.</p>
+                </div>
                 <div>
                   <label htmlFor="paeOrigem" className="block text-sm font-medium text-gray-700">PAE (protocolo) da origem</label>
                   <input type="text" id="paeOrigem" value={paeOrigem} onChange={(e) => setPaeOrigem(e.target.value)} className={CLASSE_INPUT} placeholder="Ex.: 2024/837675" />
                 </div>
               </>
             )}
+
+            <div className="md:col-span-2">
+              <span className="block text-sm font-medium text-gray-700 mb-1">Anexo da NE (PDF)</span>
+              <AnexoNe
+                pasta={`Empenhos ${(contratoSelecionado?.numero ?? 'contrato').replace(/[/\\]/g, '-')}`}
+                link={anexo.link}
+                nome={anexo.nome}
+                onEnviado={(link, nome) => setAnexo({ link, nome })}
+              />
+            </div>
 
             <div className="md:col-span-2">
               <label htmlFor="observacao" className="block text-sm font-medium text-gray-700">Observação</label>

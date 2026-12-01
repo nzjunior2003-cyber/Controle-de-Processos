@@ -8,21 +8,19 @@ import {
   filaAPagar,
   saldoDaDotacao,
 } from '../../lib/financeiro';
-import FichaContrato from './FichaContrato';
 import PagamentosPorContrato from './PagamentosPorContrato';
 import ControleOrcamentario from './ControleOrcamentario';
 import FilaAPagar from './FilaAPagar';
 import FiltroPeriodo from '../../components/financeiro/FiltroPeriodo';
 import { FILTRO_PERIODO_VAZIO, type FiltroPeriodo as TipoFiltroPeriodo } from '../../lib/periodo';
 
-type Aba = 'a-pagar' | 'pagamentos' | 'empenhos' | 'dotacoes' | 'ficha' | 'orcamento';
-const ABAS_VALIDAS: Aba[] = ['a-pagar', 'pagamentos', 'empenhos', 'dotacoes', 'ficha', 'orcamento'];
+type Aba = 'a-pagar' | 'pagamentos' | 'empenhos' | 'dotacoes' | 'orcamento';
+const ABAS_VALIDAS: Aba[] = ['a-pagar', 'pagamentos', 'empenhos', 'dotacoes', 'orcamento'];
 
 /**
  * Módulo Financeiro — alimentado pela Diretoria de Finanças: pagamentos
  * (processo de cada fatura, com PAE, NFs, NEs, OBs e andamento), notas de
- * empenho (origem e reforços), dotações orçamentárias e a ficha de controle
- * por contrato. Saldos e totais são sempre calculados (src/lib/financeiro.ts).
+ * empenho (origem e reforços), dotações orçamentárias e o controle por contrato mês a mês. Saldos e totais são sempre calculados (src/lib/financeiro.ts).
  */
 export default function Financeiro() {
   const { pagamentos, dotacoes, empenhos, contratos, usuarioAtual, execucoes } = useApp();
@@ -97,7 +95,6 @@ export default function Financeiro() {
     { id: 'pagamentos', nome: 'Pagamentos' },
     { id: 'empenhos', nome: 'Empenhos (NE)' },
     { id: 'dotacoes', nome: 'Dotações' },
-    { id: 'ficha', nome: 'Ficha por contrato' },
     { id: 'orcamento', nome: 'Controle orçamentário' },
   ];
 
@@ -115,7 +112,7 @@ export default function Financeiro() {
             Controle de pagamentos da Diretoria de Finanças: faturas (PAE), notas de empenho, ordens bancárias e dotações.
           </p>
         </div>
-        {isMasterOuFinanceiro && aba !== 'ficha' && aba !== 'orcamento' && aba !== 'a-pagar' && (
+        {isMasterOuFinanceiro && aba !== 'orcamento' && aba !== 'a-pagar' && (
           <button
             onClick={() => navigate(rotaNovo)}
             className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-red-700 hover:bg-red-800"
@@ -144,8 +141,6 @@ export default function Financeiro() {
 
       {aba === 'a-pagar' ? (
         <FilaAPagar />
-      ) : aba === 'ficha' ? (
-        <FichaContrato />
       ) : aba === 'orcamento' ? (
         <ControleOrcamentario periodo={periodo} />
       ) : aba === 'pagamentos' ? (

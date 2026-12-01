@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado, slugFonte, type FontesPrd } from './prds';
+import { chavePrd, exercicioDoPrd, listarPrdsDoContrato, normalizarPrd, prdDuplicado, slugFonte, type FontesPrd } from './prds';
 
 const vazio: FontesPrd = { prds: [], processos: [], empenhos: [], contratos: [{ id: 'c1', numero: '133/2024', empresa: 'WEBTRIP' }] };
 
@@ -58,5 +58,21 @@ describe('PRD: trava contra duplicidade (mesmo número na mesma fonte)', () => {
   it('anos diferentes são PRDs diferentes', () => {
     const f = { ...vazio, prds: [{ id: '10-2025-tesouro', numero: '10/2025', fonte: 'TESOURO' }] };
     expect(prdDuplicado('10/2026', 'TESOURO', f)).toBeNull();
+  });
+});
+
+describe('listarPrdsDoContrato', () => {
+  const base = { prds: [] as never[], processos: [{ id: 'p1', prd: 'PRD 10/2026', fonte: 'TESOURO', valor_prd: 5000, prd_validade: '2027-01-01' }], empenhos: [{ id: 'e1', contratoId: 'c1', tipo: 'origem' as const, prd: '10/2026', prdValor: 1 }, { id: 'e2', contratoId: 'c1', tipo: 'origem' as const, prd: '64/2026' }], contratos: [{ id: 'c1', fonteRecurso: 'TESOURO' }] };
+  it('junta o PRD do processo e os das NEs de origem, sem repetir o mesmo número na mesma fonte', () => {
+    const l = listarPrdsDoContrato('c1', 'p1', base);
+    expect(l.map((p) => p.numero)).toEqual(['10/2026', '64/2026']);
+    expect(l.every((p) => p.origem === 'antigo')).toBe(true);
+  });
+  it('registro novo vem depois dos antigos e o antigo do mesmo número/fonte some', () => {
+    const l = listarPrdsDoContrato('c1', 'p1', {
+      ...base,
+      prds: [{ id: '10-2026-tesouro', numero: '10/2026', fonte: 'TESOURO', exercicio: 2026, valor: 1, estimativo: true, contratoId: 'c1', criado_por: 'u', criado_em: '2026-02-01', atualizado_em: '' }, { id: '10-2026-febom', numero: '10/2026', fonte: 'FEBOM', exercicio: 2026, valor: 9, estimativo: false, contratoId: 'c1', criado_por: 'u', criado_em: '2026-03-01', atualizado_em: '' }],
+    });
+    expect(l.map((p) => `${p.numero} ${p.fonte ?? ''} ${p.origem}`)).toEqual(['64/2026 TESOURO antigo', '10/2026 TESOURO registro', '10/2026 FEBOM registro']);
   });
 });
