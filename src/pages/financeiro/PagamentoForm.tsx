@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import DotacaoOrcamentariaEditor from '../../components/processo/DotacaoOrcamentariaEditor';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, PlusCircle, Save, Trash2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { OPCOES_FONTE_PROCESSO } from '../../lib/planilhaProcessos';
 import { formatarMoeda, type ExecucaoContrato } from '../../lib/contratos';
 import BuscaContrato from './BuscaContrato';
+import AnexoNe from '../../components/financeiro/AnexoNe';
+import { NovoEmpenhoOriginalModal, NovoReforcoModal } from './ModaisEmpenho';
 import { limparClassificacoes } from '../../lib/orcamento';
 import {
   IMPOSTOS_SUGERIDOS,
@@ -80,7 +82,7 @@ export default function PagamentoForm() {
   const [searchParams] = useSearchParams();
   const {
     pagamentos, contratos, dotacoes, empenhos, execucoes, processos,
-    addPagamento, updatePagamento, deletePagamento, updateContrato, usuarioAtual,
+    addPagamento, updatePagamento, deletePagamento, updateContrato, updateEmpenho, usuarioAtual,
   } = useApp();
   const navigate = useNavigate();
 
@@ -130,6 +132,8 @@ export default function PagamentoForm() {
 
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+  const [reforcoAberto, setReforcoAberto] = useState(false);
+  const [origemAberta, setOrigemAberta] = useState(false);
 
   const contrato = contratos.find((c) => c.id === contratoId);
   const exercicio = Number(competencia.slice(0, 4)) || new Date().getFullYear();
@@ -173,7 +177,6 @@ export default function PagamentoForm() {
   const empenhosDoContrato = empenhos.filter((e) => e.contratoId === contratoId && e.exercicio === exercicio);
   // Contrato estimativo: as NEs que cobrem as faturas são Notas de Reforço do empenho original.
   const contratoEstimativo = empenhosDoContrato.some((e) => e.tipo === 'origem' && e.estimativo);
-  const empenhoOriginal = empenhosDoContrato.find((e) => e.tipo === 'origem');
 
   // Execuções (NFs) do contrato que ainda não estão em outra fatura.
   const execucoesDisponiveis = useMemo(() => {
@@ -291,6 +294,29 @@ export default function PagamentoForm() {
 
   const alternarEmpenho = (empenhoId: string) =>
     setEmpenhoIds((anterior) => (anterior.includes(empenhoId) ? anterior.filter((e) => e !== empenhoId) : [...anterior, empenhoId]));
+
+  const pastaDoContrato = `Empenhos ${(contrato?.numero ?? 'contrato').replace(/[/\\]/g, '-')}`;
+  // NEs do exercício agrupadas por empenho original (PRD): cada original com as suas Notas de Reforço.
+  const gruposNe = useMemo(() => {
+    const origens = empenhosDoContrato.filter((e) => e.tipo === 'origem').sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
+    const grupos = origens.map((origem) => ({ origem: origem as (typeof origens)[number] | undefined, reforcos: empenhosDoContrato.filter((e) => e.tipo !== 'origem' && e.neOrigemId === origem.id) }));
+    const soltos = empenhosDoContrato.filter((e) => e.tipo !== 'origem' && !origens.some((o) => o.id === e.neOrigemId));
+    return soltos.length ? [...grupos, { origem: undefined, reforcos: soltos }] : grupos;
+  }, [empenhosDoContrato]);
+
+  const alterarAutenticacao = (sim: boolean) => {
+    setAutenticado(sim);
+    if (sim && !autenticadoPor.trim()) setAutenticadoPor(usuarioAtual?.nome ?? '');
+    if (!sim) setAutenticadoPor('');
+  };
+  const alternarConcluido = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      if (!window.confirm('Deseja marcar este pagamento como CONCLUÍDO? Ao salvar, o valor será descontado do saldo do contrato e o fiscal será avisado.')) return;
+      setStatus('pago');
+    } else {
+      setStatus('em_tramitacao');
+    }
+  };
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -433,7 +459,7 @@ export default function PagamentoForm() {
 
       <form onSubmit={handleSalvar} className="space-y-6">
         <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <h2 className="text-sm font-semibold text-gray-900 mb-4">Contrato e fatura</h2>
+          <h2 className="text-sm font-semibold text-gray-900 mb-4">Fatura</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {contrato && (
               <div className="md:col-span-2 rounded-md bg-gray-50 border border-gray-200 p-4 text-sm space-y-2">
@@ -477,73 +503,12 @@ export default function PagamentoForm() {
                 </p>
               )}
             </div>
-            <div>
-              <label htmlFor="fonteRecurso" className="block text-sm font-medium text-gray-700">Fonte do Recurso</label>
-              <select id="fonteRecurso" value={fonteRecurso} onChange={(e) => setFonteRecurso(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
-                <option value="">Selecione...</option>
-                {OPCOES_FONTE_PROCESSO.map((opcao) => (
-                  <option key={opcao} value={opcao}>{opcao}</option>
-                ))}
-              </select>
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="classificacao" className="block text-sm font-medium text-gray-700">Classificação orçamentária (do processo)</label>
-              <select
-                id="classificacao"
-                value={(() => {
-                  const atual = JSON.stringify(limparClassificacoes([classificacao])[0] ?? {});
-                  const indice = linhasDoProcesso.findIndex((l) => JSON.stringify(l) === atual);
-                  return indice >= 0 ? String(indice) : atual === '{}' ? '' : 'gravada';
-                })()}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === 'gravada') return;
-                  setClassificacao(v === '' ? {} : linhasDoProcesso[Number(v)]);
-                }}
-                className={`${CLASSE_INPUT} bg-white`}
-              >
-                <option value="">Nenhuma</option>
-                {!linhasDoProcesso.some((l) => JSON.stringify(l) === JSON.stringify(limparClassificacoes([classificacao])[0] ?? {})) &&
-                  Object.keys(classificacao).length > 0 && <option value="gravada">{rotuloClassificacao(classificacao)} (gravada)</option>}
-                {linhasDoProcesso.map((l, i) => (
-                  <option key={i} value={String(i)}>{rotuloClassificacao(l)}</option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-gray-500">
-                {linhasDoProcesso.length === 0
-                  ? 'Este contrato ainda não tem dotação preenchida (nem no Apoio e Suprimento, nem no cadastro do contrato). Informe abaixo.'
-                  : 'Alimenta o controle de pagamentos por fonte, programa de trabalho, natureza, plano interno e UG.'}
-              </p>
-              {contrato && linhasDoProcesso.length === 0 && (
-                <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/50 p-3 space-y-3">
-                  <p className="text-sm font-medium text-gray-800">Dotação orçamentária do contrato {contrato.numero}</p>
-                  <DotacaoOrcamentariaEditor linhas={dotacoesContrato} onChange={setDotacoesContrato} />
-                  <button
-                    type="button"
-                    onClick={salvarDotacaoDoContrato}
-                    disabled={salvandoDotacao || limparClassificacoes(dotacoesContrato).length === 0}
-                    className="px-3 py-1.5 text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
-                  >
-                    {salvandoDotacao ? 'Salvando...' : 'Salvar dotação no contrato'}
-                  </button>
-                </div>
-              )}
-            </div>
-            <div>
-              <label htmlFor="dotacaoId" className="block text-sm font-medium text-gray-700">Dotação (ficha orçamentária)</label>
-              <select id="dotacaoId" value={dotacaoId} onChange={(e) => setDotacaoId(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
-                <option value="">Nenhuma</option>
-                {dotacoes.map((d) => (
-                  <option key={d.id} value={d.id}>{d.codigo} — {d.descricao} ({d.exercicio})</option>
-                ))}
-              </select>
-            </div>
           </div>
         </section>
 
         <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-gray-900">Documentos de cobrança (NFs)</h2>
+            <h2 className="text-sm font-semibold text-gray-900">NF / Fatura e valor</h2>
             <button
               type="button"
               onClick={() => setDocumentos((anterior) => [...anterior, { tipo: 'NF', numero: '', valor: '', execucaoId: '' }])}
@@ -625,39 +590,53 @@ export default function PagamentoForm() {
         </section>
 
         <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-semibold text-gray-900">
-              {contratoEstimativo
-                ? `Notas de Reforço do empenho original${empenhoOriginal ? ` (NE ${empenhoOriginal.numero})` : ''} que cobrem a fatura`
-                : 'Notas de Empenho (NE) que cobrem a fatura'}
+              {contratoEstimativo ? 'NE original (PRD) e Notas de Reforço que cobrem a fatura' : 'Notas de Empenho (NE) que cobrem a fatura'}
             </h2>
-            {contratoId && (
-              <Link
-                to={`/sistema/financeiro/empenhos/novo?contratoId=${contratoId}`}
-                target="_blank"
-                className="text-sm font-medium text-red-700 hover:underline"
-              >
-                {contratoEstimativo ? 'Cadastrar Nota de Reforço (nova aba)' : 'Cadastrar NE (nova aba)'}
-              </Link>
+            {contrato && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <button type="button" onClick={() => setReforcoAberto(true)} className="text-sm font-medium text-red-700 hover:underline">+ Nota de Reforço</button>
+                <button type="button" onClick={() => setOrigemAberta(true)} className="text-sm font-medium text-red-700 hover:underline">+ Novo empenho original (novo PRD)</button>
+              </div>
             )}
           </div>
           {!contratoId ? (
             <p className="text-sm text-gray-500">Selecione o contrato para ver as notas de empenho do exercício {exercicio}.</p>
           ) : empenhosDoContrato.length === 0 ? (
-            <p className="text-sm text-gray-500">{contratoEstimativo ? 'Nenhuma Nota de Reforço' : 'Nenhuma NE'} cadastrada para este contrato em {exercicio}.</p>
+            <p className="text-sm text-gray-500">Nenhuma NE cadastrada para este contrato em {exercicio}. Cadastre o empenho original (PRD) e, se for o caso, as Notas de Reforço.</p>
           ) : (
-            <div className="space-y-2">
-              {empenhosDoContrato.map((emp) => (
-                <label key={emp.id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                  <input type="checkbox" checked={empenhoIds.includes(emp.id)} onChange={() => alternarEmpenho(emp.id)} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
-                  {emp.tipo === 'origem'
-                    ? `NE ${emp.numero} — empenho original`
-                    : `${contratoEstimativo ? 'Nota de Reforço' : 'NE'} ${emp.numero} — reforço${empenhoOriginal ? ` do empenho original NE ${empenhoOriginal.numero}` : ''}`}{' '}
-                  — {formatarMoeda(emp.valor)}
-                </label>
+            <div className="space-y-3">
+              {gruposNe.map(({ origem, reforcos }) => (
+                <div key={origem?.id ?? 'sem-origem'} className="rounded-md border border-gray-200 p-3">
+                  {origem ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
+                        <input type="checkbox" checked={empenhoIds.includes(origem.id)} onChange={() => alternarEmpenho(origem.id)} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
+                        PRD {origem.prd || '—'} · NE original {origem.numero} — {formatarMoeda(origem.valor)}{origem.estimativo ? ' (estimativo)' : ''}
+                      </label>
+                      <AnexoNe pasta={pastaDoContrato} link={origem.anexoLink} nome={origem.anexoNome} onEnviado={(anexoLink, anexoNome) => updateEmpenho(origem.id, { anexoLink, anexoNome })} />
+                    </div>
+                  ) : (
+                    <p className="text-sm font-medium text-gray-800">Notas sem empenho original vinculado</p>
+                  )}
+                  {reforcos.length > 0 && (
+                    <div className="mt-2 ml-6 space-y-1.5">
+                      {reforcos.map((emp) => (
+                        <div key={emp.id} className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                            <input type="checkbox" checked={empenhoIds.includes(emp.id)} onChange={() => alternarEmpenho(emp.id)} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
+                            Nota de Reforço {emp.numero} — {formatarMoeda(emp.valor)}
+                          </label>
+                          <AnexoNe pasta={pastaDoContrato} link={emp.anexoLink} nome={emp.anexoNome} onEnviado={(anexoLink, anexoNome) => updateEmpenho(emp.id, { anexoLink, anexoNome })} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
-              <div className="mt-3 rounded-md bg-gray-50 border border-gray-200 p-3 text-sm text-gray-700 space-y-1">
-                <p>Empenhado no exercício (empenho original + notas de reforço): <strong>{formatarMoeda(saldoNe.empenhado)}</strong></p>
+              <div className="rounded-md bg-gray-50 border border-gray-200 p-3 text-sm text-gray-700 space-y-1">
+                <p>Empenhado no exercício (PRDs + notas de reforço): <strong>{formatarMoeda(saldoNe.empenhado)}</strong></p>
                 <p>Já comprometido por outras faturas: <strong>{formatarMoeda(saldoNe.comprometido)}</strong></p>
                 <p>Saldo de empenho: <strong className={saldoNe.saldo < 0 ? 'text-red-700' : ''}>{formatarMoeda(saldoNe.saldo)}</strong></p>
                 {valorTotalNumero > 0 && (
@@ -673,6 +652,130 @@ export default function PagamentoForm() {
         </section>
 
         <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-gray-900">Pagamento — OB, status e autenticação</h2>
+            <button type="button" onClick={() => setOrdens((anterior) => [...anterior, { numero: '', documento: '', valor: '', data: '' }])} className="inline-flex items-center text-sm font-medium text-red-700 hover:underline">
+              <PlusCircle className="h-4 w-4 mr-1" /> Adicionar OB
+            </button>
+          </div>
+          {ordens.length === 0 && <p className="text-sm text-gray-500">Nenhuma OB ainda (o pagamento só tem OB depois da assinatura).</p>}
+          <div className="space-y-3">
+            {ordens.map((o, i) => (
+              <div key={i} className="grid grid-cols-12 gap-2 items-start">
+                <input type="text" value={o.numero} onChange={(e) => atualizarOb(i, { numero: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-12 md:col-span-2`} placeholder="Nº da OB" aria-label="Número da OB" />
+                <select value={o.documento} onChange={(e) => atualizarOb(i, { documento: e.target.value })} className={`${CLASSE_INPUT_LINHA} bg-white col-span-12 md:col-span-3`} aria-label="NF desta OB">
+                  <option value="">Fatura toda</option>
+                  {documentos.filter((d) => d.numero.trim() !== '').map((d) => (
+                    <option key={d.numero} value={d.numero.trim()}>{d.tipo} {d.numero}</option>
+                  ))}
+                </select>
+                <input type="number" step="0.01" min="0" value={o.valor} onChange={(e) => atualizarOb(i, { valor: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-5 md:col-span-3`} placeholder="Valor (R$)" aria-label="Valor da OB" />
+                <input type="date" value={o.data} onChange={(e) => atualizarOb(i, { data: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-6 md:col-span-3`} aria-label="Data da OB" />
+                <button type="button" onClick={() => setOrdens((anterior) => anterior.filter((_, idx) => idx !== i))} className="col-span-1 p-1.5 text-gray-400 hover:text-red-600" title="Remover">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label htmlFor="status" className="block text-sm font-medium text-gray-700">Status</label>
+              <select id="status" value={status} onChange={(e) => setStatus(e.target.value as StatusPagamento)} className={`${CLASSE_INPUT} bg-white`}>
+                {(Object.keys(STATUS_PAGAMENTO_LABELS) as StatusPagamento[]).map((s) => (
+                  <option key={s} value={s}>{STATUS_PAGAMENTO_LABELS[s]}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="autenticacao" className="block text-sm font-medium text-gray-700">Autenticação</label>
+              <select id="autenticacao" value={autenticado ? 'sim' : 'nao'} onChange={(e) => alterarAutenticacao(e.target.value === 'sim')} className={`${CLASSE_INPUT} bg-white`}>
+                <option value="nao">Não</option>
+                <option value="sim">Sim</option>
+              </select>
+            </div>
+            <div className="flex items-center md:pt-6">
+              <label htmlFor="concluido" className="inline-flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
+                <input id="concluido" type="checkbox" checked={status === 'pago'} onChange={alternarConcluido} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
+                Marcar como concluído
+              </label>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Só <strong>Pago</strong> (concluído) desconta do saldo financeiro do contrato e avisa o fiscal ao salvar. Arquivado não entra em nenhuma soma.</p>
+        </section>
+
+        <details className="bg-white shadow-sm rounded-lg border border-gray-200 p-6 group">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-900">Dados complementares (impostos, dotação, classificação, andamento, comprovante e observações)</summary>
+          <p className="mt-1 text-xs text-gray-500">Tudo o que já existia no pagamento continua aqui, recolhido para deixar a tela mais simples.</p>
+          <div className="mt-5 space-y-5">
+        <section className="rounded-md border border-gray-200 p-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-4">Fonte, classificação e dotação</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label htmlFor="fonteRecurso" className="block text-sm font-medium text-gray-700">Fonte do Recurso</label>
+              <select id="fonteRecurso" value={fonteRecurso} onChange={(e) => setFonteRecurso(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
+                <option value="">Selecione...</option>
+                {OPCOES_FONTE_PROCESSO.map((opcao) => (
+                  <option key={opcao} value={opcao}>{opcao}</option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="classificacao" className="block text-sm font-medium text-gray-700">Classificação orçamentária (do processo)</label>
+              <select
+                id="classificacao"
+                value={(() => {
+                  const atual = JSON.stringify(limparClassificacoes([classificacao])[0] ?? {});
+                  const indice = linhasDoProcesso.findIndex((l) => JSON.stringify(l) === atual);
+                  return indice >= 0 ? String(indice) : atual === '{}' ? '' : 'gravada';
+                })()}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === 'gravada') return;
+                  setClassificacao(v === '' ? {} : linhasDoProcesso[Number(v)]);
+                }}
+                className={`${CLASSE_INPUT} bg-white`}
+              >
+                <option value="">Nenhuma</option>
+                {!linhasDoProcesso.some((l) => JSON.stringify(l) === JSON.stringify(limparClassificacoes([classificacao])[0] ?? {})) &&
+                  Object.keys(classificacao).length > 0 && <option value="gravada">{rotuloClassificacao(classificacao)} (gravada)</option>}
+                {linhasDoProcesso.map((l, i) => (
+                  <option key={i} value={String(i)}>{rotuloClassificacao(l)}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-gray-500">
+                {linhasDoProcesso.length === 0
+                  ? 'Este contrato ainda não tem dotação preenchida (nem no Apoio e Suprimento, nem no cadastro do contrato). Informe abaixo.'
+                  : 'Alimenta o controle de pagamentos por fonte, programa de trabalho, natureza, plano interno e UG.'}
+              </p>
+              {contrato && linhasDoProcesso.length === 0 && (
+                <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/50 p-3 space-y-3">
+                  <p className="text-sm font-medium text-gray-800">Dotação orçamentária do contrato {contrato.numero}</p>
+                  <DotacaoOrcamentariaEditor linhas={dotacoesContrato} onChange={setDotacoesContrato} />
+                  <button
+                    type="button"
+                    onClick={salvarDotacaoDoContrato}
+                    disabled={salvandoDotacao || limparClassificacoes(dotacoesContrato).length === 0}
+                    className="px-3 py-1.5 text-sm font-medium rounded-md text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {salvandoDotacao ? 'Salvando...' : 'Salvar dotação no contrato'}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div>
+              <label htmlFor="dotacaoId" className="block text-sm font-medium text-gray-700">Dotação (ficha orçamentária)</label>
+              <select id="dotacaoId" value={dotacaoId} onChange={(e) => setDotacaoId(e.target.value)} className={`${CLASSE_INPUT} bg-white`}>
+                <option value="">Nenhuma</option>
+                {dotacoes.map((d) => (
+                  <option key={d.id} value={d.id}>{d.codigo} — {d.descricao} ({d.exercicio})</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-md border border-gray-200 p-4">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold text-gray-900">Impostos</h2>
             <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
@@ -753,36 +856,8 @@ export default function PagamentoForm() {
           )}
         </section>
 
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-gray-900">Ordens Bancárias (OB)</h2>
-            <button type="button" onClick={() => setOrdens((anterior) => [...anterior, { numero: '', documento: '', valor: '', data: '' }])} className="inline-flex items-center text-sm font-medium text-red-700 hover:underline">
-              <PlusCircle className="h-4 w-4 mr-1" /> Adicionar OB
-            </button>
-          </div>
-          {ordens.length === 0 && <p className="text-sm text-gray-500">Nenhuma OB ainda (o pagamento só tem OB depois da assinatura).</p>}
-          <div className="space-y-3">
-            {ordens.map((o, i) => (
-              <div key={i} className="grid grid-cols-12 gap-2 items-start">
-                <input type="text" value={o.numero} onChange={(e) => atualizarOb(i, { numero: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-12 md:col-span-2`} placeholder="Nº da OB" aria-label="Número da OB" />
-                <select value={o.documento} onChange={(e) => atualizarOb(i, { documento: e.target.value })} className={`${CLASSE_INPUT_LINHA} bg-white col-span-12 md:col-span-3`} aria-label="NF desta OB">
-                  <option value="">Fatura toda</option>
-                  {documentos.filter((d) => d.numero.trim() !== '').map((d) => (
-                    <option key={d.numero} value={d.numero.trim()}>{d.tipo} {d.numero}</option>
-                  ))}
-                </select>
-                <input type="number" step="0.01" min="0" value={o.valor} onChange={(e) => atualizarOb(i, { valor: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-5 md:col-span-3`} placeholder="Valor (R$)" aria-label="Valor da OB" />
-                <input type="date" value={o.data} onChange={(e) => atualizarOb(i, { data: e.target.value })} className={`${CLASSE_INPUT_LINHA} col-span-6 md:col-span-3`} aria-label="Data da OB" />
-                <button type="button" onClick={() => setOrdens((anterior) => anterior.filter((_, idx) => idx !== i))} className="col-span-1 p-1.5 text-gray-400 hover:text-red-600" title="Remover">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
-          <h2 className="text-sm font-semibold text-gray-900 mb-4">Andamento</h2>
+        <section className="rounded-md border border-gray-200 p-4">
+          <h3 className="text-sm font-semibold text-gray-900 mb-4">Andamento</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label htmlFor="setorAtual" className="block text-sm font-medium text-gray-700">Setor atual</label>
@@ -797,19 +872,6 @@ export default function PagamentoForm() {
               <datalist id="etapas-pagamento">
                 {ETAPAS_PAGAMENTO.map((x) => <option key={x} value={x} />)}
               </datalist>
-            </div>
-            <div>
-              <label htmlFor="status" className="block text-sm font-medium text-gray-700">Situação</label>
-              <select id="status" value={status} onChange={(e) => setStatus(e.target.value as StatusPagamento)} className={`${CLASSE_INPUT} bg-white`}>
-                {(Object.keys(STATUS_PAGAMENTO_LABELS) as StatusPagamento[]).map((s) => (
-                  <option key={s} value={s}>{STATUS_PAGAMENTO_LABELS[s]}</option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-gray-500">Só <strong>Pago</strong> desconta do saldo financeiro do contrato (volta se mudar a situação). Arquivado não entra em nenhuma soma.</p>
-            </div>
-            <div className="flex items-center md:pt-6">
-              <input id="autenticado" type="checkbox" checked={autenticado} onChange={(e) => setAutenticado(e.target.checked)} className="focus:ring-red-500 h-4 w-4 text-red-600 border-gray-300 rounded cursor-pointer" />
-              <label htmlFor="autenticado" className="ml-2 block text-sm text-gray-700 cursor-pointer">Autenticação</label>
             </div>
             <div>
               <label htmlFor="autenticadoPor" className="block text-sm font-medium text-gray-700">Autenticado por</label>
@@ -832,7 +894,7 @@ export default function PagamentoForm() {
           )}
         </section>
 
-        <section className="bg-white shadow-sm rounded-lg border border-gray-200 p-6">
+        <section className="rounded-md border border-gray-200 p-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label htmlFor="anexoLink" className="block text-sm font-medium text-gray-700">Comprovante (link)</label>
@@ -845,6 +907,9 @@ export default function PagamentoForm() {
           </div>
         </section>
 
+          </div>
+        </details>
+
         <div className="flex justify-end space-x-3">
           <button type="button" onClick={() => navigate(-1)} className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50">
             Cancelar
@@ -855,6 +920,24 @@ export default function PagamentoForm() {
           </button>
         </div>
       </form>
+
+      {reforcoAberto && contrato && (
+        <NovoReforcoModal
+          contrato={contrato}
+          exercicio={exercicio}
+          origens={empenhosDoContrato.filter((e) => e.tipo === 'origem')}
+          onFechar={() => setReforcoAberto(false)}
+          onCriado={(novoId) => setEmpenhoIds((anterior) => (anterior.includes(novoId) ? anterior : [...anterior, novoId]))}
+        />
+      )}
+      {origemAberta && contrato && (
+        <NovoEmpenhoOriginalModal
+          contrato={contrato}
+          exercicio={exercicio}
+          onFechar={() => setOrigemAberta(false)}
+          onCriado={(novoId) => setEmpenhoIds((anterior) => (anterior.includes(novoId) ? anterior : [...anterior, novoId]))}
+        />
+      )}
     </div>
   );
 }

@@ -93,3 +93,55 @@ export function prdDuplicado(texto: string, fonte: string, fontes: FontesPrd, op
 export function podeRegistrarPrd(perfil?: string): boolean {
   return perfil === 'master' || perfil === 'apoio' || perfil === 'financeiro';
 }
+
+export interface PrdDoContrato {
+  /** Chave estável para listas ("10-2026-tesouro" ou "proc-…"/"emp-…" nos PRDs antigos). */
+  id: string;
+  /** Normalizado (ex.: "10/2026"). */
+  numero: string;
+  fonte?: string;
+  valor?: number;
+  validade?: string;
+  paeOrigem?: string;
+  estimativo: boolean;
+  /** 'registro' = cadastrado em PRDs; 'antigo' = digitado no processo ou numa NE de origem. */
+  origem: 'registro' | 'antigo';
+}
+
+/**
+ * PRDs de um contrato: os registrados (por contrato ou pelo processo do contrato)
+ * e os antigos, digitados no processo ou numa NE de origem. O mesmo número na
+ * mesma fonte aparece uma vez só.
+ */
+export function listarPrdsDoContrato(
+  contratoId: string | undefined,
+  processoId: string | undefined,
+  fontes: {
+    prds: PrdRegistro[];
+    processos: Pick<Processo, 'id' | 'prd' | 'fonte' | 'valor_prd' | 'prd_validade'>[];
+    empenhos: Pick<Empenho, 'id' | 'contratoId' | 'tipo' | 'prd' | 'prdValor' | 'prdValidade'>[];
+    contratos: Pick<Contrato, 'id' | 'fonteRecurso'>[];
+  },
+): PrdDoContrato[] {
+  const registrados = fontes.prds
+    .filter((p) => (!!contratoId && p.contratoId === contratoId) || (!!processoId && p.processoId === processoId))
+    .sort((a, b) => a.exercicio - b.exercicio || a.criado_em.localeCompare(b.criado_em))
+    .map<PrdDoContrato>((p) => ({
+      id: p.id, numero: p.numero, fonte: p.fonte, valor: p.valor, validade: p.validade, paeOrigem: p.paeOrigem, estimativo: p.estimativo, origem: 'registro',
+    }));
+  const jaTem = (numero: string, fonte?: string) =>
+    registrados.some((r) => r.numero === numero && (fonteIndefinida(fonte) || slugFonte(r.fonte) === slugFonte(fonte)));
+  const antigos: PrdDoContrato[] = [];
+  const juntar = (id: string, texto: string, fonte: string | undefined, valor?: number, validade?: string) => {
+    const numero = normalizarPrd(texto);
+    if (!numero || jaTem(numero, fonte) || antigos.some((a) => a.numero === numero && slugFonte(a.fonte) === slugFonte(fonte))) return;
+    antigos.push({ id, numero, fonte: fonteIndefinida(fonte) ? undefined : fonte, valor, validade, estimativo: false, origem: 'antigo' });
+  };
+  const proc = processoId ? fontes.processos.find((p) => p.id === processoId) : undefined;
+  if (proc?.prd) juntar(`proc-${proc.id}`, proc.prd, proc.fonte, proc.valor_prd, proc.prd_validade);
+  const fonteContrato = fontes.contratos.find((c) => c.id === contratoId)?.fonteRecurso;
+  fontes.empenhos
+    .filter((e) => e.contratoId === contratoId && e.tipo === 'origem' && e.prd)
+    .forEach((e) => juntar(`emp-${e.id}`, e.prd!, fonteContrato, e.prdValor, e.prdValidade));
+  return [...antigos, ...registrados];
+}
