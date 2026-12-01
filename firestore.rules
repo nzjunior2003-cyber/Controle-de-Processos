@@ -40,6 +40,13 @@ service cloud.firestore {
         );
     }
 
+    // BEGIN ref_funcoes (Sub Seção de Refrigeração)
+    // Perfil da Refrigeração: definido pelo master em usuarios/{uid}.refPerfil. Por ora só o Chefe e o
+    // auxiliar operam o PMOC (leitura e escrita); as equipes são apenas nomes dentro dos registros.
+    function refPerfil() { return ativo() ? perfilDoc().get('refPerfil', '') : ''; }
+    function operaPmoc() { return refPerfil() in ['chefe', 'auxiliar', 'master']; }
+    // END ref_funcoes
+
     match /usuarios/{usuarioId} {
       // Usuário ATIVO lê a lista (nomes/fiscais aparecem nas telas). Conta ainda
       // não aprovada lê só o próprio documento (para saber se foi aprovada) e os
@@ -444,6 +451,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['colecao', 'acao', 'usuarioId']);
       allow update, delete: if false;
     }
+
+    // BEGIN ref_regras (Sub Seção de Refrigeração)
+    // PMOC Digital: um documento por registro em ref_pmoc/{colecao}/itens/{id} e os campos avulsos em ref_pmoc/meta.
+    match /ref_pmoc/meta {
+      allow read, write: if operaPmoc();
+    }
+    match /ref_pmoc/{colecao}/itens/{id} {
+      allow read, write: if operaPmoc()
+        && colecao in ['units', 'equipment', 'orders', 'maintenance', 'costs', 'removedEquipment', 'removedReports', 'removedCosts'];
+    }
+    // END ref_regras
 
     // Nada mais é acessível.
     match /{documento=**} {
