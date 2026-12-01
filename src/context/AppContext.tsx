@@ -85,6 +85,7 @@ import {
   type LogAuditoria,
 } from '../lib/auditoria';
 import { ERRO_MATRICULA_NAO_ENCONTRADA } from '../lib/militares';
+import { MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado } from '../lib/prds';
 import {
   Processo,
   Setor,
@@ -100,6 +101,7 @@ import {
   IRP,
   DotacaoOrcamentaria,
   Empenho,
+  PrdRegistro,
   CampoOrcamentario,
   AditivoArp,
   Apostilamento,
@@ -153,6 +155,7 @@ interface AppContextData {
   pagamentos: PagamentoContrato[];
   dotacoes: DotacaoOrcamentaria[];
   empenhos: Empenho[];
+  prds: PrdRegistro[];
   catalogoOrcamentario: ItemCatalogoOrcamentario[];
   ajustesRito: AjusteRito[];
   /** Prazos do fluxo de compras editados por DAL/Master (undefined = valem os padrões do código). */
@@ -256,6 +259,9 @@ interface AppContextData {
   renomearCodigoCatalogo: (campo: CampoOrcamentario, codigoAntigo: string, codigoNovo: string) => Promise<number>;
   /** Só master: apaga um código do catálogo (cadastrado por engano). Os registros que já usam o texto do código não são alterados. */
   excluirCodigoCatalogo: (campo: CampoOrcamentario, codigo: string) => Promise<void>;
+  /** Registra um PRD (Apoio, Financeiro ou Master). Recusa PRD já cadastrado (aqui e nas Rules). */
+  addPrd: (dados: { numero: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => Promise<string>;
+  updatePrd: (id: string, dados: Partial<Pick<PrdRegistro, 'valor' | 'estimativo' | 'validade' | 'paeOrigem' | 'processoId' | 'contratoId'>>) => Promise<void>;
   addEmpenho: (dados: Omit<Empenho, 'id' | 'criado_em' | 'atualizado_em'>) => Promise<string>;
   updateEmpenho: (id: string, dados: Partial<Empenho>) => Promise<void>;
   deleteEmpenho: (id: string) => Promise<void>;
@@ -496,6 +502,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const pagamentos = useColecao<PagamentoContrato>('pagamentos', isAuthenticated);
   const dotacoes = useColecao<DotacaoOrcamentaria>('dotacoes', isAuthenticated);
   const empenhos = useColecao<Empenho>('empenhos', isAuthenticated);
+  const prds = useColecao<PrdRegistro>('prds', isAuthenticated);
   const catalogoOrcamentario = useColecao<ItemCatalogoOrcamentario>('catalogo_orcamentario', isAuthenticated);
   const ajustesRito = useColecao<AjusteRito>('ajustes_rito', isAuthenticated);
   const configFluxo = useColecao<ConfigPrazos & { id: string }>('config_fluxo', isAuthenticated);
@@ -2287,6 +2294,52 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     },
     [atualizarEm, registrarAuditoria, empenhos],
   );
+  const addPrd = useCallback(
+    async (dados: { numero: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => {
+      const chave = chavePrd(dados.numero);
+      const numero = normalizarPrd(dados.numero);
+      const exercicio = exercicioDoPrd(dados.numero);
+      if (!chave || !numero || !exercicio) throw new Error(MENSAGEM_PRD_INVALIDO);
+      const duplicado = prdDuplicado(numero, { prds, processos, empenhos, contratos });
+      if (duplicado) throw new Error(duplicado);
+      const db = requireDb();
+      const agora = new Date().toISOString();
+      const campos: Record<string, unknown> = {
+        numero,
+        exercicio,
+        valor: dados.valor,
+        estimativo: dados.estimativo,
+        criado_por: usuarioAtual?.id ?? '',
+        criado_por_nome: usuarioAtual?.nome ?? '',
+        criado_em: agora,
+        atualizado_em: agora,
+      };
+      for (const k of ['validade', 'paeOrigem', 'processoId', 'contratoId'] as const) {
+        if (dados[k]) campos[k] = dados[k];
+      }
+      try {
+        // A existência do documento com este id É a trava: as Rules recusam recriar o mesmo PRD.
+        await setDoc(doc(db, 'prds', chave), campos);
+      } catch (erro) {
+        throw new Error(
+          `Não foi possível registrar o PRD ${numero}. Ele pode já estar cadastrado ou você não tem permissão.` +
+            (erro instanceof Error && erro.message ? ` (${erro.message})` : ''),
+        );
+      }
+      await registrarAuditoria('prds', chave, 'CREATE', campos);
+      return chave;
+    },
+    [prds, processos, empenhos, contratos, usuarioAtual, registrarAuditoria],
+  );
+  const updatePrd = useCallback(
+    async (id: string, dados: Partial<Pick<PrdRegistro, 'valor' | 'estimativo' | 'validade' | 'paeOrigem' | 'processoId' | 'contratoId'>>) => {
+      const anterior = prds.find((p) => p.id === id);
+      await atualizarEm('prds', id, dados);
+      await registrarAuditoria('prds', id, 'UPDATE', dados, anterior);
+    },
+    [atualizarEm, registrarAuditoria, prds],
+  );
+
   // Uma NE em uso por algum pagamento não pode ser apagada (o pagamento ficaria
   // apontando pra uma NE que não existe mais); arquive o pagamento antes.
   const deleteEmpenho = useCallback(
@@ -2394,6 +2447,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       pagamentos,
       dotacoes,
       empenhos,
+      prds,
       catalogoOrcamentario,
       salvarItemCatalogo,
       renomearCodigoCatalogo,
@@ -2457,6 +2511,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addDotacao,
       updateDotacao,
       deleteDotacao,
+      addPrd,
+      updatePrd,
       addEmpenho,
       updateEmpenho,
       deleteEmpenho,
@@ -2486,6 +2542,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       pagamentos,
       dotacoes,
       empenhos,
+      prds,
       catalogoOrcamentario,
       salvarItemCatalogo,
       renomearCodigoCatalogo,
@@ -2548,6 +2605,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addDotacao,
       updateDotacao,
       deleteDotacao,
+      addPrd,
+      updatePrd,
       addEmpenho,
       updateEmpenho,
       deleteEmpenho,

@@ -1,3 +1,4 @@
+import PainelPrds from '../../components/prds/PainelPrds';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
@@ -114,6 +115,10 @@ export default function FichaContrato({ contratoIdInicial = '' }: { contratoIdIn
             ) : (
               <span className="text-gray-500">Sem NE de origem cadastrada para {exercicio}.</span>
             )}
+          </div>
+
+          <div className="p-4 border-b border-gray-200">
+            <PainelPrds contratoId={contratoId} />
           </div>
 
           <div className="overflow-x-auto">

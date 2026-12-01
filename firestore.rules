@@ -282,6 +282,30 @@ service cloud.firestore {
       allow read: if ativo();
       allow write: if ativo() && perfilDoc().perfil in ['master', 'financeiro'];
     }
+    // PRDs registrados. O id do documento é o número ("10/2026" -> "10-2026"):
+    // criar de novo o mesmo PRD cai num documento que já existe e é recusado
+    // (trava contra duplicidade). Apoio, Financeiro e Master registram; o número
+    // e o exercício não mudam depois; só o Master apaga.
+    match /prds/{prdId} {
+      allow read: if ativo();
+      allow create: if ativo() && perfilDoc().perfil in ['master', 'apoio', 'financeiro']
+        && request.resource.data.keys().hasOnly(['numero', 'exercicio', 'valor', 'estimativo', 'validade', 'paeOrigem',
+             'processoId', 'contratoId', 'criado_por', 'criado_por_nome', 'criado_em', 'atualizado_em'])
+        && request.resource.data.keys().hasAll(['numero', 'exercicio', 'valor', 'estimativo', 'criado_por', 'criado_em', 'atualizado_em'])
+        && request.resource.data.numero is string
+        && request.resource.data.numero.matches('^[1-9][0-9]{0,5}/[0-9]{4}$')
+        && prdId == request.resource.data.numero.replace('/', '-')
+        && request.resource.data.exercicio is number
+        && string(request.resource.data.exercicio) == request.resource.data.numero.split('/')[1]
+        && request.resource.data.valor is number && request.resource.data.valor >= 0
+        && request.resource.data.estimativo is bool
+        && request.resource.data.criado_por == request.auth.uid;
+      allow update: if ativo() && perfilDoc().perfil in ['master', 'apoio', 'financeiro']
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['valor', 'estimativo', 'validade', 'paeOrigem', 'processoId', 'contratoId', 'atualizado_em'])
+        && request.resource.data.valor is number && request.resource.data.valor >= 0;
+      allow delete: if master();
+    }
     match /empenhos/{documento} {
       allow read: if ativo();
       allow write: if ativo() && perfilDoc().perfil in ['master', 'financeiro'];

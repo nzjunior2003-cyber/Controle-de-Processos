@@ -16,6 +16,7 @@ import { ehItemDotacaoOrcamentaria, limparClassificacoes } from '../lib/orcament
 import DotacaoOrcamentariaEditor from '../components/processo/DotacaoOrcamentariaEditor';
 import { AdicionarEtapa, BotaoExcluirEtapa } from '../components/processo/ControlesChecklistMaster';
 import type { ClassificacaoOrcamentaria } from '../types';
+import { MENSAGEM_PRD_INVALIDO, normalizarPrd, prdDuplicado } from '../lib/prds';
 import {
   OPCOES_FONTE_PROCESSO,
   OPCOES_NATUREZA_DESPESA,
@@ -30,7 +31,7 @@ const MODALIDADES_ARP = ['Adesão', 'Partícipe'];
 
 export default function NovoProcesso() {
   const { id } = useParams<{ id: string }>();
-  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual } = useApp();
+  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual, prds } = useApp();
   const navigate = useNavigate();
   const etapasPorRito = useEtapasPorRito();
 
@@ -211,6 +212,24 @@ export default function NovoProcesso() {
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!numeroProcesso || !objeto || !unidadeDemandante) return;
+
+    // Trava: o mesmo PRD não pode ser inserido duas vezes (só confere quando o PRD é novo ou foi alterado).
+    if (prd.trim() && prd.trim() !== (processo?.prd ?? '').trim()) {
+      if (!normalizarPrd(prd)) {
+        alert(MENSAGEM_PRD_INVALIDO);
+        return;
+      }
+      const contratoDoProcesso = contratos.find((c) => c.pae === numeroProcesso);
+      const duplicado = prdDuplicado(
+        prd,
+        { prds, processos, empenhos: [], contratos },
+        { ignorarProcessoId: id, doContratoId: contratoDoProcesso?.id, doProcessoId: id },
+      );
+      if (duplicado) {
+        alert(duplicado);
+        return;
+      }
+    }
 
     setSalvando(true);
     try {

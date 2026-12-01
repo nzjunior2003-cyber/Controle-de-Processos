@@ -917,6 +917,30 @@ export interface Empenho {
 }
 
 /**
+ * PRD (Pedido de Realização de Despesa) registrado. O id do documento é derivado
+ * do número ("10/2026" -> "10-2026"), então o mesmo PRD não pode ser inserido duas
+ * vezes (trava aplicada nas Firestore Rules). Pode ser inserido pelo Apoio e pelo
+ * Financeiro; um contrato pode ter vários PRDs no ano (cada um com seu empenho original).
+ */
+export interface PrdRegistro {
+  id: string;
+  /** Normalizado: número/ano, sem zeros à esquerda (ex.: "10/2026"). */
+  numero: string;
+  exercicio: number;
+  /** Valor do PRD; pode ser simbólico (ex.: R$ 1,00) quando estimativo — o que cobre as faturas são as Notas de Reforço. */
+  valor: number;
+  estimativo: boolean;
+  validade?: string;
+  paeOrigem?: string;
+  processoId?: string;
+  contratoId?: string;
+  criado_por: string;
+  criado_por_nome?: string;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+/**
  * Pagamento efetuado a um fornecedor por um contrato (módulo Financeiro,
  * alimentado pela Diretoria de Finanças) — complementa `ExecucaoContrato`
  * (que já registra a NF/Fatura em si) com os dados de liquidação
