@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle, History, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useColecaoSob } from '../../hooks/useColecaoSob';
 import type { LogAcesso, LogAuditoria } from '../../lib/auditoria';
 
 const ACAO_LABELS: Record<LogAuditoria['acao'], string> = {
@@ -36,7 +37,11 @@ function aoMilissegundos(timestamp: { toDate: () => Date } | null | undefined): 
 const LIMITE_LINHAS = 200;
 
 export default function Auditoria() {
-  const { usuarioAtual, logsAuditoria, logsAcesso } = useApp();
+  const { usuarioAtual } = useApp();
+  // Só esta tela usa os logs (e só o master pode lê-los): assina aqui, não no contexto global.
+  const ehMaster = usuarioAtual?.perfil === 'master';
+  const logsAuditoria = useColecaoSob<LogAuditoria>('logs_auditoria', ehMaster);
+  const logsAcesso = useColecaoSob<LogAcesso>('logs_acesso', ehMaster);
 
   const [aba, setAba] = useState<'dados' | 'acesso'>('dados');
   const [filtroColecao, setFiltroColecao] = useState('');

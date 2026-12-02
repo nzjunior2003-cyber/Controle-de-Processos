@@ -81,8 +81,6 @@ import { normalizarRito } from '../lib/ritosProcessuais';
 import {
   resumirAuditoria,
   type AcaoAuditoria,
-  type LogAcesso,
-  type LogAuditoria,
 } from '../lib/auditoria';
 import { ERRO_MATRICULA_NAO_ENCONTRADA } from '../lib/militares';
 import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado } from '../lib/prds';
@@ -140,7 +138,6 @@ interface AppContextData {
   usuarios: Usuario[];
   processos: Processo[];
   pcas: PCA[];
-  movimentacoes: MovimentacaoProcesso[];
   estadasProcesso: EstadaProcesso[];
   alertas: Alerta[];
   pareceres: Parecer[];
@@ -172,10 +169,6 @@ interface AppContextData {
   /** Só as últimas 50 do usuário logado (ver `useNotificacoesDoUsuario`). */
   notificacoes: Notificacao[];
   pushSubscriptions: PushSubscriptionRegistro[];
-  /** Só é populado para o perfil 'master' (mesma restrição das firestore.rules). */
-  logsAcesso: LogAcesso[];
-  /** Só é populado para o perfil 'master' (mesma restrição das firestore.rules). */
-  logsAuditoria: LogAuditoria[];
   usuarioAtual: Usuario | null;
   isAuthenticated: boolean;
   /** true enquanto o estado de autenticação ainda não foi resolvido. */
@@ -487,7 +480,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [processosBrutos],
   );
   const estadasProcesso = useColecao<EstadaProcesso>('estadas_processo', isAuthenticated);
-  const movimentacoes = useColecao<MovimentacaoProcesso>('movimentacoes', isAuthenticated);
   const pcas = useColecao<PCA>('pcas', isAuthenticated);
   const alertas = useColecao<Alerta>('alertas', isAuthenticated);
   const pareceres = useColecao<Parecer>('pareceres', isAuthenticated);
@@ -511,11 +503,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const apostilamentos = useColecao<Apostilamento>('apostilamentos', isAuthenticated);
   const notificacoes = useNotificacoesDoUsuario(usuarioAtual?.id, isAuthenticated);
   const pushSubscriptions = useColecao<PushSubscriptionRegistro>('push_subscriptions', isAuthenticated);
-  // Leitura restrita a 'master' nas firestore.rules — só assina quando fizer
-  // sentido, para não gerar erros de permissão para os demais perfis.
-  const podeVerLogs = isAuthenticated && usuarioAtual?.perfil === 'master';
-  const logsAcesso = useColecao<LogAcesso>('logs_acesso', podeVerLogs);
-  const logsAuditoria = useColecao<LogAuditoria>('logs_auditoria', podeVerLogs);
+  // `movimentacoes` (só gravada, nenhuma tela lê) e `logs_acesso`/`logs_auditoria` (só a tela de
+  // Auditoria, e só o master) deixaram de ser baixadas por inteiro a cada abertura do sistema:
+  // cada documento lido conta na cota diária do Firestore. Os logs agora são assinados pela
+  // própria tela de Auditoria (ver hooks/useColecaoSob.ts).
 
   // --- Autenticação: ações ------------------------------------------------
   /**
@@ -2435,7 +2426,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       usuarios,
       processos,
       pcas,
-      movimentacoes,
       estadasProcesso,
       alertas,
       pareceres,
@@ -2465,8 +2455,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addApostilamento,
       notificacoes,
       pushSubscriptions,
-      logsAcesso,
-      logsAuditoria,
       usuarioAtual,
       isAuthenticated,
       carregandoAuth,
@@ -2530,7 +2518,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       usuarios,
       processos,
       pcas,
-      movimentacoes,
       estadasProcesso,
       alertas,
       pareceres,
@@ -2560,8 +2547,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addApostilamento,
       notificacoes,
       pushSubscriptions,
-      logsAcesso,
-      logsAuditoria,
       usuarioAtual,
       isAuthenticated,
       carregandoAuth,
