@@ -40,6 +40,9 @@ export default defineConfig(() => {
           // fica de fora do pré-cache do service worker, só carregado
           // normalmente pela rede quando a tela que o usa é aberta.
           globIgnores: ['**/logo-qcg.png'],
+          // O pacote principal (inclui o cache local do Firestore) passa de 2 MiB (limite padrão do
+          // plugin, que faz o build falhar). 3 MiB dá folga; o site já baixa esse arquivo de qualquer forma.
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },
         manifest: {
           name: 'Controle de Processos — CBMPA',

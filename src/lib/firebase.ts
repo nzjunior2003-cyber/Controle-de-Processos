@@ -21,7 +21,15 @@ import {
   signOut,
   type Auth,
 } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import {
+  clearIndexedDbPersistence,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  terminate,
+  type Firestore,
+} from 'firebase/firestore';
 
 export const firebaseConfig: FirebaseOptions = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -58,9 +66,45 @@ export function getFirebaseAuth(nome?: string): Auth | null {
   return app ? getAuth(app) : null;
 }
 
+let dbInstancia: Firestore | null = null;
+
+/**
+ * Banco de dados (Firestore). Guarda uma cópia local no navegador (IndexedDB, compartilhada entre
+ * abas): ao recarregar a página ou abrir outra aba, o sistema reaproveita o que já baixou e o
+ * servidor só envia (e cobra) o que mudou desde então — em vez de reler todas as coleções a cada
+ * abertura. Sem suporte do navegador, cai no modo comum (só memória).
+ */
 export function getDb(): Firestore | null {
   const app = getFirebaseApp();
-  return app ? getFirestore(app) : null;
+  if (!app) return null;
+  if (dbInstancia) return dbInstancia;
+  try {
+    dbInstancia = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
+  } catch {
+    dbInstancia = getFirestore(app);
+  }
+  return dbInstancia;
+}
+
+/**
+ * Apaga a cópia local do banco (usar ao sair da conta, para não deixar dados no navegador).
+ * Encerra o Firestore: depois disso a página precisa ser recarregada. Devolve `true` se
+ * havia um banco aberto (e a página deve recarregar).
+ */
+export async function limparCacheLocal(): Promise<boolean> {
+  const db = dbInstancia;
+  if (!db) return false;
+  try {
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  } catch (erro) {
+    // Outra aba ainda usando o banco impede a limpeza; a cópia fica até a próxima saída.
+    console.warn('Não foi possível limpar a cópia local do banco:', erro);
+  }
+  dbInstancia = null;
+  return true;
 }
 
 export function requireFirebaseAuth(nome?: string): Auth {

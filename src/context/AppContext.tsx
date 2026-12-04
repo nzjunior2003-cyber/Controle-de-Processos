@@ -38,6 +38,7 @@ import {
   getDb,
   getFirebaseAuth,
   isFirebaseConfigured,
+  limparCacheLocal,
   mensagemErroAuth,
   requireDb,
   requireFirebaseAuth,
@@ -584,6 +585,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     if (auth) await signOut(auth);
     setPerfil(null);
     setAuthUser(null);
+    // Não deixa dados do sistema guardados no navegador depois da saída; recarrega para voltar ao início.
+    if (await limparCacheLocal()) window.location.reload();
   }, []);
 
   const solicitarAcesso = useCallback(
