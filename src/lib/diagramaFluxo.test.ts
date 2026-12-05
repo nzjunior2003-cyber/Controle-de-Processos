@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ETAPAS, PISCINAS, TRANSICOES } from '../config/fluxoCompras';
 import { calcularFluxo, type ProcessoFluxo } from './fluxoCompras';
-import { estadosDoProcesso, montarDiagrama, resumirNome, type NoDiagrama, type Ponto } from './diagramaFluxo';
+import { GEOMETRIA_FOCO, estadosDoProcesso, montarDiagrama, ordemDosNos, resumirNome, trechoEm, type NoDiagrama, type Ponto } from './diagramaFluxo';
 
 const d = montarDiagrama();
 
@@ -64,6 +64,56 @@ describe('montarDiagrama: setas', () => {
       for (let i = 1; i < a.pontos.length; i++) {
         outros.forEach((n) => expect(segmentoCruza(a.pontos[i - 1], a.pontos[i], n), `${a.de}→${a.para} cruza ${n.id}`).toBe(false));
       }
+    });
+  });
+});
+
+describe('trecho em foco (mapa pequeno)', () => {
+  it('o trecho tem 8 nós e contém a etapa atual; "próximas" e "anteriores" andam de 4 em 4', () => {
+    const t = trechoEm('E15');
+    expect(t).toHaveLength(8);
+    expect(t).toContain('E15');
+    expect(trechoEm('E15', 1)[0]).toBe(ordemDosNos()[ordemDosNos().findIndex((n) => n.id === t[0]) + 4].id);
+    expect(trechoEm('E15', -1)[0]).toBe(ordemDosNos()[ordemDosNos().findIndex((n) => n.id === t[0]) - 4].id);
+  });
+  it('nas pontas do fluxo o trecho não passa do início nem do fim', () => {
+    const todos = ordemDosNos().map((n) => n.id);
+    expect(trechoEm('E01', -5)[0]).toBe(todos[0]);
+    expect(trechoEm('E35', 9).at(-1)).toBe(todos.at(-1));
+    expect(trechoEm(null)).toHaveLength(8);
+  });
+  it('mostra só as raias do trecho (bem menor que o fluxo completo) e cabe na largura de uma tela', () => {
+    const ids = trechoEm('E15');
+    const foco = montarDiagrama({ geometria: GEOMETRIA_FOCO, ids });
+    expect(foco.raias.length).toBeLessThan(d.raias.length);
+    expect(foco.raias.length).toBeGreaterThan(0);
+    expect(foco.nos).toHaveLength(8);
+    expect(foco.largura).toBeLessThan(1200);
+    expect(foco.altura).toBeLessThan(500);
+  });
+  it('ligações que saem do trecho viram um pedaço de seta com o destino; as que chegam, com a origem', () => {
+    const foco = montarDiagrama({ geometria: GEOMETRIA_FOCO, ids: trechoEm('E13') });
+    const saida = foco.arestas.find((a) => a.de === 'D:E13' && a.rotulo === 'Sim');
+    expect(saida?.externa).toEqual({ sentido: 'saida', outroId: 'E19' });
+    expect(saida!.pontos).toHaveLength(2);
+    const entrada = foco.arestas.find((a) => a.externa?.sentido === 'entrada');
+    expect(entrada?.externa?.outroId).toBeTruthy();
+  });
+  it('em qualquer trecho: setas em ângulo reto, dentro das raias e sem atravessar outras etapas', () => {
+    ordemDosNos().forEach((n) => {
+      const foco = montarDiagrama({ geometria: GEOMETRIA_FOCO, ids: trechoEm(n.id) });
+      foco.nos.forEach((no) => {
+        const raia = foco.raias.find((r) => r.nome === no.raia)!;
+        expect(no.y).toBeGreaterThanOrEqual(raia.y);
+        expect(no.y + no.h).toBeLessThanOrEqual(raia.y + raia.h);
+      });
+      foco.arestas.forEach((a) => {
+        const outros = foco.nos.filter((x) => x.id !== a.de && x.id !== a.para);
+        for (let i = 1; i < a.pontos.length; i++) {
+          expect(a.pontos[i - 1][0] === a.pontos[i][0] || a.pontos[i - 1][1] === a.pontos[i][1]).toBe(true);
+          outros.forEach((o) => expect(segmentoCruza(a.pontos[i - 1], a.pontos[i], o), `${n.id}: ${a.de}→${a.para} cruza ${o.id}`).toBe(false));
+        }
+      });
     });
   });
 });

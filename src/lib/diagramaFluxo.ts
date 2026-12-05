@@ -7,13 +7,19 @@ import { ETAPAS, PERGUNTAS, PISCINAS, TRANSICOES, type CampoDecisao, type Desvio
 import { caminhoDoProcesso, etapasPossiveis, type FluxoCalculado, type ProcessoFluxo } from './fluxoCompras';
 import type { PassagemEtapa } from '../types';
 
-export const COL_W = 156;
-export const NO_W = 132;
-export const NO_H = 60;
-export const GATE = 46;
-export const RAIA_H = 100;
-export const MARGEM_ESQ = 24;
-export const MARGEM_DIR = 40;
+/** Tamanhos do desenho. O "foco" mostra um trecho com quadros legíveis; o "completo", o fluxo todo, mais compacto. */
+export interface Geometria {
+  colW: number;
+  noW: number;
+  noH: number;
+  gate: number;
+  raiaH: number;
+  margemEsq: number;
+  margemDir: number;
+}
+
+export const GEOMETRIA_FOCO: Geometria = { colW: 136, noW: 120, noH: 54, gate: 40, raiaH: 80, margemEsq: 30, margemDir: 30 };
+export const GEOMETRIA_COMPLETA: Geometria = { colW: 106, noW: 94, noH: 44, gate: 34, raiaH: 64, margemEsq: 20, margemDir: 24 };
 
 export type TipoNo = 'inicio' | 'tarefa' | 'decisao' | 'fim';
 export type Ponto = [number, number];
@@ -39,6 +45,8 @@ export interface ArestaDiagrama {
   id: string;
   de: string;
   para: string;
+  /** Ligação com um nó fora do trecho mostrado: desenha só um pedaço de seta e o texto "para E19" / "de E13". */
+  externa?: { sentido: 'saida' | 'entrada'; outroId: string };
   rotulo?: 'Sim' | 'Não';
   pontos: Ponto[];
   /** Onde fica o rótulo Sim/Não. */
@@ -66,28 +74,11 @@ export function resumirNome(nome: string, max = 44): string {
   return limpo.length > max ? `${limpo.slice(0, max - 1).trimEnd()}…` : limpo;
 }
 
-export function montarDiagrama(): Diagrama {
-  // 1) Raias na ordem das piscinas; setor fora da configuração vira a piscina "Outros".
-  const conhecidas = new Set(PISCINAS.flatMap((p) => p.raias));
-  const extras = Array.from(new Set(ETAPAS.map((e) => e.setor).filter((s) => !conhecidas.has(s))));
-  const piscinasCfg = extras.length ? [...PISCINAS, { nome: 'Outros', raias: extras }] : PISCINAS;
-  const raias: RaiaDiagrama[] = [];
-  const piscinas: PiscinaDiagrama[] = [];
-  let y = 0;
-  for (const p of piscinasCfg) {
-    const y0 = y;
-    for (const r of p.raias) {
-      raias.push({ nome: r, piscina: p.nome, y, h: RAIA_H });
-      y += RAIA_H;
-    }
-    piscinas.push({ nome: p.nome, y: y0, h: y - y0 });
-  }
-  const raiaDe = new Map(raias.map((r) => [r.nome, r]));
+type NoBase = Omit<NoDiagrama, 'x' | 'y' | 'w' | 'h' | 'coluna'>;
 
-  // 2) Sequência de colunas: início, etapas (com um losango depois de cada etapa que tem decisão), fim.
-  const ordem: Array<Omit<NoDiagrama, 'x' | 'y' | 'w' | 'h' | 'coluna'>> = [
-    { id: 'inicio', tipo: 'inicio', rotulo: 'Início', raia: ETAPAS[0].setor },
-  ];
+/** Todos os nós do fluxo, na ordem de leitura (início, etapas com seus losangos, fim). */
+export function ordemDosNos(): NoBase[] {
+  const ordem: NoBase[] = [{ id: 'inicio', tipo: 'inicio', rotulo: 'Início', raia: ETAPAS[0].setor }];
   for (const e of ETAPAS) {
     ordem.push({ id: e.id, tipo: 'tarefa', etapaId: e.id, rotulo: e.nome, raia: e.setor });
     const regra = TRANSICOES[e.id];
@@ -96,18 +87,54 @@ export function montarDiagrama(): Diagrama {
     }
   }
   ordem.push({ id: 'fim', tipo: 'fim', rotulo: 'Fim', raia: ETAPAS[ETAPAS.length - 1].setor });
+  return ordem;
+}
 
+/** Trecho do fluxo ao redor de uma etapa: `antes` nós antes e `depois` nós depois (deslocável de 4 em 4). */
+export function trechoEm(etapaId: string | null, deslocamento = 0, antes = 3, depois = 4): string[] {
+  const ids = ordemDosNos().map((n) => n.id);
+  const centro = Math.max(0, etapaId ? ids.indexOf(etapaId) : 0);
+  const tamanho = antes + depois + 1;
+  const ini = Math.min(Math.max(0, centro - antes + deslocamento * 4), Math.max(0, ids.length - tamanho));
+  return ids.slice(ini, ini + tamanho);
+}
+
+export function montarDiagrama(opcoes: { geometria?: Geometria; ids?: string[] } = {}): Diagrama {
+  const g = opcoes.geometria ?? GEOMETRIA_COMPLETA;
+  const todos = ordemDosNos();
+  const incluidos = opcoes.ids ? new Set(opcoes.ids) : null;
+  const ordem = incluidos ? todos.filter((n) => incluidos.has(n.id)) : todos;
+
+  // 1) Raias na ordem das piscinas; no trecho, só as raias que aparecem nele. Setor fora da configuração vira "Outros".
+  const conhecidas = new Set(PISCINAS.flatMap((p) => p.raias));
+  const extras = Array.from(new Set(ETAPAS.map((e) => e.setor).filter((s) => !conhecidas.has(s))));
+  const piscinasCfg = extras.length ? [...PISCINAS, { nome: 'Outros', raias: extras }] : PISCINAS;
+  const usadas = new Set(ordem.map((n) => n.raia));
+  const raias: RaiaDiagrama[] = [];
+  const piscinas: PiscinaDiagrama[] = [];
+  let y = 0;
+  for (const p of piscinasCfg) {
+    const y0 = y;
+    for (const r of p.raias) {
+      if (incluidos && !usadas.has(r)) continue;
+      raias.push({ nome: r, piscina: p.nome, y, h: g.raiaH });
+      y += g.raiaH;
+    }
+    if (y > y0) piscinas.push({ nome: p.nome, y: y0, h: y - y0 });
+  }
+  const raiaDe = new Map(raias.map((r) => [r.nome, r]));
+
+  // 2) Uma coluna por nó, na ordem de leitura.
   const nos: NoDiagrama[] = ordem.map((n, coluna) => {
     const raia = raiaDe.get(n.raia) as RaiaDiagrama;
-    const w = n.tipo === 'tarefa' ? NO_W : n.tipo === 'decisao' ? GATE : 34;
-    const h = n.tipo === 'tarefa' ? NO_H : n.tipo === 'decisao' ? GATE : 34;
-    const cx = MARGEM_ESQ + coluna * COL_W + COL_W / 2;
+    const w = n.tipo === 'tarefa' ? g.noW : n.tipo === 'decisao' ? g.gate : 30;
+    const h = n.tipo === 'tarefa' ? g.noH : n.tipo === 'decisao' ? g.gate : 30;
+    const cx = g.margemEsq + coluna * g.colW + g.colW / 2;
     return { ...n, coluna, w, h, x: cx - w / 2, y: raia.y + (raia.h - h) / 2 };
   });
   const noPorId = new Map(nos.map((n) => [n.id, n]));
-  const primeiroDaEtapa = (etapaId: string) => noPorId.get(etapaId) as NoDiagrama;
 
-  // 3) Ligações.
+  // 3) Ligações do fluxo inteiro; as que saem do trecho viram um pedaço de seta com o destino escrito.
   const ligacoes: Array<{ de: string; para: string; rotulo?: 'Sim' | 'Não' }> = [{ de: 'inicio', para: ETAPAS[0].id }];
   ETAPAS.forEach((e, i) => {
     const regra = TRANSICOES[e.id];
@@ -124,10 +151,18 @@ export function montarDiagrama(): Diagrama {
     }
   });
 
-  const arestas: ArestaDiagrama[] = ligacoes.map((l, i) => {
-    const de = noPorId.get(l.de) as NoDiagrama;
-    const para = primeiroDaEtapa(l.para);
-    return { id: `a${i}`, de: l.de, para: l.para, rotulo: l.rotulo, ...rotear(de, para, raiaDe) };
+  const arestas: ArestaDiagrama[] = [];
+  ligacoes.forEach((l, i) => {
+    const de = noPorId.get(l.de);
+    const para = noPorId.get(l.para);
+    const id = `a${i}`;
+    if (de && para) {
+      arestas.push({ id, de: l.de, para: l.para, rotulo: l.rotulo, ...rotear(de, para, raiaDe, (g.raiaH - g.noH) / 4) });
+    } else if (de) {
+      arestas.push({ id, de: l.de, para: l.para, rotulo: l.rotulo, externa: { sentido: 'saida', outroId: l.para }, ...pedacoDeSaida(de, l.rotulo) });
+    } else if (para) {
+      arestas.push({ id, de: l.de, para: l.para, rotulo: l.rotulo, externa: { sentido: 'entrada', outroId: l.de }, ...pedacoDeEntrada(para) });
+    }
   });
 
   return {
@@ -135,13 +170,33 @@ export function montarDiagrama(): Diagrama {
     arestas,
     raias,
     piscinas,
-    largura: MARGEM_ESQ + ordem.length * COL_W + MARGEM_DIR,
+    largura: g.margemEsq + ordem.length * g.colW + g.margemDir,
     altura: y,
   };
 }
 
+const TAM_PEDACO = 30;
+
+/** Seta que sai do trecho: decisões saem por cima (Sim) e por baixo (Não); tarefas, pela direita. */
+function pedacoDeSaida(de: NoDiagrama, rotulo?: 'Sim' | 'Não'): { pontos: Ponto[]; rotuloEm: Ponto } {
+  if (de.tipo === 'decisao' && rotulo) {
+    const cx = de.x + de.w / 2;
+    const [y0, y1] = rotulo === 'Sim' ? [de.y, de.y - 15] : [de.y + de.h, de.y + de.h + 15];
+    return { pontos: [[cx, y0], [cx, y1]], rotuloEm: [cx + 5, rotulo === 'Sim' ? y0 - 3 : y0 + 11] };
+  }
+  const sx = de.x + de.w;
+  const sy = de.y + de.h / 2;
+  return { pontos: [[sx, sy], [sx + TAM_PEDACO, sy]], rotuloEm: [sx + 4, sy - 5] };
+}
+
+/** Seta que chega de fora do trecho: desce pelo topo do nó (a lateral pode estar ocupada pelo vizinho). */
+function pedacoDeEntrada(para: NoDiagrama): { pontos: Ponto[]; rotuloEm: Ponto } {
+  const cx = para.x + para.w / 2;
+  return { pontos: [[cx, para.y - 12], [cx, para.y]], rotuloEm: [cx + 5, para.y - 3] };
+}
+
 /** Caminho em ângulos retos entre dois nós. Salta pelos corredores entre raias para não atravessar tarefas. */
-function rotear(de: NoDiagrama, para: NoDiagrama, raias: Map<string, RaiaDiagrama>): { pontos: Ponto[]; rotuloEm: Ponto } {
+function rotear(de: NoDiagrama, para: NoDiagrama, raias: Map<string, RaiaDiagrama>, folga: number): { pontos: Ponto[]; rotuloEm: Ponto } {
   const sx = de.x + de.w;
   const sy = de.y + de.h / 2;
   const tx = para.x;
@@ -158,7 +213,8 @@ function rotear(de: NoDiagrama, para: NoDiagrama, raias: Map<string, RaiaDiagram
   const rt = raias.get(para.raia) as RaiaDiagrama;
   const destinoAbaixo = rt.y > rs.y;
   const destinoAcima = rt.y < rs.y;
-  const corredorY = destinoAcima ? rt.y + rt.h - 9 : rt.y + 9;
+  // O corredor fica na faixa livre entre a borda da raia e as tarefas (metade da margem).
+  const corredorY = destinoAcima ? rt.y + rt.h - folga : rt.y + folga;
   const entraPorBaixo = corredorY > para.y + para.h / 2;
   const cxDe = de.x + de.w / 2;
   const cxPara = para.x + para.w / 2;
