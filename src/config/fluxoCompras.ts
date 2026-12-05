@@ -92,6 +92,23 @@ export const ETAPAS: EtapaFluxo[] = [
   { id: 'E35', nome: 'Arquivar', grupo: 'Encerramento', setor: 'Contr. Interna' },
 ];
 
+/**
+ * Mapa do fluxo (estilo BPMN): cada PISCINA agrupa RAIAS (um setor = uma raia, exatamente como
+ * escrito em `setor` das etapas). Para reagrupar ou renomear, mude só aqui; o desenho acompanha.
+ */
+export interface PiscinaFluxo {
+  nome: string;
+  raias: string[];
+}
+
+export const PISCINAS: PiscinaFluxo[] = [
+  { nome: 'Unidade Demandante', raias: ['Demandante'] },
+  { nome: 'DGA / DAL', raias: ['DGA', 'DAL', 'DAL-SAS', 'DAL-SIPC', 'DCA'] },
+  { nome: 'Finanças e autoridades', raias: ['DF/BM6/CEDEC', 'Ord. Despesas', 'CONJUR'] },
+  { nome: 'Execução do contrato', raias: ['Gestor de Contratos', 'Fiscal', 'Cent. Patr.'] },
+  { nome: 'Controle interno', raias: ['Contr. Interna'] },
+];
+
 /** Etapas com papel especial no motor. */
 export const ETAPA_DEFINIR_RITO = 'E06';
 export const ETAPA_ARTEFATOS = 'E07';
