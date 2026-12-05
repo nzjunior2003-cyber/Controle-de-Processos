@@ -127,7 +127,8 @@ import { getAccessToken } from '../lib/googleAuth';
 import { sincronizarProcessoNaPlanilha } from '../lib/sheetsService';
 import { montarItensRastreio, type EscopoPae } from '../lib/paesAcessorios';
 import { ID_PLANILHA_PROCESSOS } from '../lib/csv';
-import { processoParaDadosPlanilha } from '../lib/planilhaProcessos';
+import { OPCOES_UNIDADE_DEMANDANTE, processoParaDadosPlanilha } from '../lib/planilhaProcessos';
+import { acharSetor, idSetorPersonalizado, idUnidadeDemandante, normalizarChave, parseSetor } from '../lib/cadastroLivre';
 import { execucoesArquivadas, valorASerAbatido, valorJaAbatido } from '../lib/financeiro';
 
 const URL_PLANILHA_PCA =
@@ -135,6 +136,10 @@ const URL_PLANILHA_PCA =
 
 interface AppContextData {
   setores: Setor[];
+  /** Resolve o texto digitado para um setor: usa o que já existe ou cadastra um novo (só Master). Devolve o id. */
+  addSetorPersonalizado: (texto: string) => Promise<string>;
+  /** Devolve a grafia oficial da unidade demandante e, se for nova, a registra para todos. */
+  addUnidadeDemandante: (nome: string) => Promise<string>;
   usuarios: Usuario[];
   processos: Processo[];
   pcas: PCA[];
@@ -495,6 +500,17 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const dotacoes = useColecao<DotacaoOrcamentaria>('dotacoes', isAuthenticated);
   const empenhos = useColecao<Empenho>('empenhos', isAuthenticated);
   const prds = useColecao<PrdRegistro>('prds', isAuthenticated);
+  const setoresPersonalizados = useColecao<{ id: string; sigla: string; nome: string }>('setores_personalizados', isAuthenticated);
+  // Os 7 setores fixos do sistema + os que o Master cadastrou ao criar/editar usuários.
+  const setores = useMemo<Setor[]>(
+    () => [
+      ...SETORES,
+      ...[...setoresPersonalizados]
+        .sort((a, b) => a.sigla.localeCompare(b.sigla, 'pt-BR'))
+        .map((s, i) => ({ id: s.id, nome: s.nome, sigla: s.sigla, ordem_fluxo: 100 + i })),
+    ],
+    [setoresPersonalizados],
+  );
   const catalogoOrcamentario = useColecao<ItemCatalogoOrcamentario>('catalogo_orcamentario', isAuthenticated);
   const ajustesRito = useColecao<AjusteRito>('ajustes_rito', isAuthenticated);
   const configFluxo = useColecao<ConfigPrazos & { id: string }>('config_fluxo', isAuthenticated);
@@ -2285,6 +2301,53 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     },
     [atualizarEm, registrarAuditoria, empenhos],
   );
+  const addSetorPersonalizado = useCallback(
+    async (texto: string) => {
+      const existente = acharSetor(texto, setores);
+      if (existente) return existente.id;
+      const { sigla, nome } = parseSetor(texto);
+      const id = idSetorPersonalizado(sigla);
+      if (!id) throw new Error('Informe um setor com pelo menos 2 letras ou números.');
+      if (sigla.length > 40 || nome.length > 120) throw new Error('Nome de setor muito longo (sigla até 40 e nome até 120 caracteres).');
+      const db = requireDb();
+      const referencia = doc(db, 'setores_personalizados', id);
+      // Outro Master pode ter cadastrado o mesmo setor agora há pouco.
+      if ((await getDoc(referencia)).exists()) return id;
+      const campos = { sigla, nome, criado_por: usuarioAtual?.id ?? '', criado_em: new Date().toISOString() };
+      await setDoc(referencia, campos);
+      await registrarAuditoria('setores_personalizados', id, 'CREATE', campos);
+      return id;
+    },
+    [setores, usuarioAtual, registrarAuditoria],
+  );
+
+  const addUnidadeDemandante = useCallback(
+    async (nome: string) => {
+      const limpo = nome.replace(/\s+/g, ' ').trim();
+      if (!limpo) return '';
+      const chave = normalizarChave(limpo);
+      const fixa = OPCOES_UNIDADE_DEMANDANTE.find((u) => normalizarChave(u) === chave);
+      if (fixa) return fixa;
+      const id = idUnidadeDemandante(limpo);
+      if (!id) return limpo;
+      if (limpo.length > 60) throw new Error('O nome da unidade demandante pode ter até 60 caracteres.');
+      try {
+        const db = requireDb();
+        const referencia = doc(db, 'unidades_demandantes', id);
+        const atual = await getDoc(referencia);
+        if (atual.exists()) return String((atual.data() as { nome?: string }).nome ?? limpo);
+        const campos = { nome: limpo, criado_por: usuarioAtual?.id ?? '', criado_em: new Date().toISOString() };
+        await setDoc(referencia, campos);
+        await registrarAuditoria('unidades_demandantes', id, 'CREATE', campos);
+      } catch (erro) {
+        // Sem permissão para cadastrar (ou rede): o processo/IRP segue com o texto digitado.
+        console.warn('Não foi possível registrar a unidade demandante:', erro);
+      }
+      return limpo;
+    },
+    [usuarioAtual, registrarAuditoria],
+  );
+
   const addPrd = useCallback(
     async (dados: { numero: string; fonte: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => {
       const numero = normalizarPrd(dados.numero);
@@ -2422,7 +2485,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const valor = useMemo<AppContextData>(
     () => ({
-      setores: SETORES,
+      setores,
+      addSetorPersonalizado,
+      addUnidadeDemandante,
       usuarios,
       processos,
       pcas,
@@ -2593,6 +2658,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addDotacao,
       updateDotacao,
       deleteDotacao,
+      setores,
+      addSetorPersonalizado,
+      addUnidadeDemandante,
       addPrd,
       updatePrd,
       addEmpenho,

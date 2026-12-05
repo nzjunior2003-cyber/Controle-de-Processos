@@ -119,6 +119,61 @@ describe('prds: cadastro com trava contra duplicidade', () => {
   });
 });
 
+describe('setores_personalizados e unidades_demandantes: cadastro livre sem duplicar', () => {
+  const agora = '2026-12-05T10:00:00Z';
+  const setor = (u: string, extra: Record<string, unknown> = {}) => ({ sigla: 'CPCI', nome: 'Controle de Pagamentos', criado_por: u, criado_em: agora, ...extra });
+  const unidade = (u: string, extra: Record<string, unknown> = {}) => ({ nome: 'Nova Unidade', criado_por: u, criado_em: agora, ...extra });
+
+  it('setor novo: só o master cria; todo ativo lê', async () => {
+    for (const p of PERFIS) {
+      const op = setDoc(doc(como(p), 'setores_personalizados', `p_setor${p}`), setor(uid(p)));
+      if (p === 'master') await assertSucceeds(op); else await assertFails(op);
+    }
+    for (const p of PERFIS) await assertSucceeds(getDoc(doc(como(p), 'setores_personalizados', 'p_setormaster')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'setores_personalizados', 'p_setormaster')));
+  });
+  it('setor: id no formato p_+sigla normalizada, campos certos e em nome de quem grava', async () => {
+    const db = como('master');
+    await assertFails(setDoc(doc(db, 'setores_personalizados', 'cpci'), setor(uid('master'))));
+    await assertFails(setDoc(doc(db, 'setores_personalizados', 'p_CPCI'), setor(uid('master'))));
+    await assertFails(setDoc(doc(db, 'setores_personalizados', 'p_a'), setor(uid('master'))));
+    await assertFails(setDoc(doc(db, 'setores_personalizados', 'p_cpci'), setor(uid('master'), { extra: 1 })));
+    await assertFails(setDoc(doc(db, 'setores_personalizados', 'p_cpci'), setor(uid('apoio'))));
+    await assertSucceeds(setDoc(doc(db, 'setores_personalizados', 'p_cpci'), setor(uid('master'))));
+  });
+  it('setor: só o master edita ou apaga', async () => {
+    await assertSucceeds(setDoc(doc(como('master'), 'setores_personalizados', 'p_dup'), setor(uid('master'))));
+    await assertFails(updateDoc(doc(como('apoio'), 'setores_personalizados', 'p_dup'), { nome: 'x' }));
+    await assertFails(deleteDoc(doc(como('apoio'), 'setores_personalizados', 'p_dup')));
+    await assertSucceeds(deleteDoc(doc(como('master'), 'setores_personalizados', 'p_dup')));
+  });
+
+  it('unidade nova: master, apoio e bm4 cadastram; os demais não; todo ativo lê', async () => {
+    for (const p of PERFIS) {
+      const permitido = ['master', 'apoio', 'bm4'].includes(p);
+      const op = setDoc(doc(como(p), 'unidades_demandantes', `un${p}`), unidade(uid(p)));
+      if (permitido) await assertSucceeds(op); else await assertFails(op);
+    }
+    for (const p of PERFIS) await assertSucceeds(getDoc(doc(como(p), 'unidades_demandantes', 'unmaster')));
+    await assertFails(getDoc(doc(env.authenticatedContext('u_inativo', { email: 'inativo@teste.com' }).firestore(), 'unidades_demandantes', 'unmaster')));
+  });
+  it('unidade: id normalizado (sem maiúscula/pontuação), campos certos, em nome de quem grava', async () => {
+    const db = como('apoio');
+    await assertFails(setDoc(doc(db, 'unidades_demandantes', 'DTIC'), unidade(uid('apoio'))));
+    await assertFails(setDoc(doc(db, 'unidades_demandantes', 'xyz'), unidade(uid('apoio'), { extra: 1 })));
+    await assertFails(setDoc(doc(db, 'unidades_demandantes', 'xyz'), unidade(uid('master'))));
+    await assertFails(setDoc(doc(db, 'unidades_demandantes', 'xyz'), unidade(uid('apoio'), { nome: '' })));
+    await assertSucceeds(setDoc(doc(db, 'unidades_demandantes', 'xyz'), unidade(uid('apoio'))));
+  });
+  it('unidade: só o master altera ou apaga', async () => {
+    await assertSucceeds(setDoc(doc(como('bm4'), 'unidades_demandantes', 'edita'), unidade(uid('bm4'))));
+    await assertFails(updateDoc(doc(como('bm4'), 'unidades_demandantes', 'edita'), { nome: 'Outra' }));
+    await assertFails(deleteDoc(doc(como('apoio'), 'unidades_demandantes', 'edita')));
+    await assertSucceeds(updateDoc(doc(como('master'), 'unidades_demandantes', 'edita'), { nome: 'Outra' }));
+    await assertSucceeds(deleteDoc(doc(como('master'), 'unidades_demandantes', 'edita')));
+  });
+});
+
 describe('leitura de usuarios por conta ainda não aprovada', () => {
   const pendente = () => env.authenticatedContext('u_pendente', { email: 'pendente@teste.com' }).firestore();
   it('lê o próprio documento', async () => {
