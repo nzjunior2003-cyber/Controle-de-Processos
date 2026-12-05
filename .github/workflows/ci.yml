@@ -46,6 +46,12 @@ jobs:
     needs: verificar
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Um deploy de cada vez: vários merges seguidos disparavam deploys simultâneos na mesma VPS e
+    # eles brigavam pelo nome do contêiner (o docker compose renomeia o antigo durante a troca).
+    # Os deploys esperam na fila (e o mais novo da fila vale, pois o git pull sempre pega a main).
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
 
     steps:
       - name: Deploy via SSH (git pull + docker compose)
@@ -62,8 +68,11 @@ jobs:
             set -e
             cd /root/controle-processos
             git pull origin main
+            # Sobra de uma troca interrompida: contêiner renomeado para "<id>_nome" trava o próximo
+            # deploy ("container name already in use"). Remove só esses (o compose recria o certo).
+            docker ps -a --format '{{.Names}}' | grep -E '^[0-9a-f]{12}_(controle_processos_app|robo_pae)$' | xargs -r docker rm -f || true
             docker compose build
-            docker compose up -d
+            docker compose up -d --remove-orphans
 
   deploy-firestore-rules:
     name: Publicar regras do Firestore
