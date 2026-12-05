@@ -22,6 +22,7 @@ import { ehItemDotacaoOrcamentaria, limparClassificacoes } from '../lib/orcament
 import { valorUtilizadoNaArp } from '../lib/arp';
 import PaesAcessoriosCard from '../components/PaesAcessoriosCard';
 import CartaoFluxoCompras from '../components/processo/CartaoFluxoCompras';
+import MapaFluxoDoProcesso from '../components/processo/MapaFluxoDoProcesso';
 import { useMedianasEtapas } from '../hooks/useMedianasEtapas';
 import { podeConfirmarFluxo } from '../lib/confirmacaoFluxo';
 import DotacaoOrcamentariaEditor from '../components/processo/DotacaoOrcamentariaEditor';
@@ -303,6 +304,16 @@ export default function DetalheProcesso() {
           configPrazos={configPrazos}
           medianas={medianas}
           nomeConfirmador={usuarios.find((u) => u.id === processo.etapaConfirmadaPor)?.nome}
+          onSalvar={(campos) => updateProcesso(processo.id, campos)}
+        />
+      )}
+
+      {usuarioAtual && (
+        <MapaFluxoDoProcesso
+          processo={processo}
+          tramitacoes={estadasProcesso.filter((e) => e.processo_id === processo.id)}
+          podeEditar={podeConfirmarFluxo(usuarioAtual.perfil)}
+          usuarioId={usuarioAtual.id}
           onSalvar={(campos) => updateProcesso(processo.id, campos)}
         />
       )}
