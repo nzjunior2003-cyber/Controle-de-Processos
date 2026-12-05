@@ -1,16 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Search, UserPlus, Shield, Info, Edit2, X, Trash2 } from 'lucide-react';
 import { PERFIL_LABELS, Perfil, Usuario } from '../types';
-import { OPCOES_UNIDADE_DEMANDANTE } from '../lib/planilhaProcessos';
+import CampoSetor from '../components/ui/CampoSetor';
+import { textoDoSetor } from '../lib/cadastroLivre';
+import CampoUnidadeDemandante from '../components/ui/CampoUnidadeDemandante';
 import { validarSenhaNova } from '../lib/senha';
 
 export default function Usuarios() {
-  const { usuarios, setores, updateUsuario, deleteUsuario, usuarioAtual, addUsuario } = useApp();
+  const { usuarios, setores, updateUsuario, deleteUsuario, usuarioAtual, addUsuario, addSetorPersonalizado, addUnidadeDemandante } = useApp();
   const [busca, setBusca] = useState('');
   
   const [usuarioEditando, setUsuarioEditando] = useState<Usuario | null>(null);
   const [isNovoUsuarioOpen, setIsNovoUsuarioOpen] = useState(false);
+  // Setor é um campo livre: o texto vira o setor (existente ou novo) só ao salvar.
+  const [setorTextoEdicao, setSetorTextoEdicao] = useState('');
+  const [setorTextoNovo, setSetorTextoNovo] = useState('');
+  useEffect(() => {
+    setSetorTextoEdicao(usuarioEditando ? textoDoSetor(usuarioEditando.setor_id, setores) : '');
+    // Só ao abrir/trocar o usuário editado (não a cada tecla digitada).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuarioEditando?.id]);
+  useEffect(() => {
+    if (isNovoUsuarioOpen) setSetorTextoNovo(textoDoSetor(setores[0]?.id, setores));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNovoUsuarioOpen]);
   
   const [novoUsuarioForm, setNovoUsuarioForm] = useState<{
     nome: string;
@@ -63,13 +77,17 @@ export default function Usuarios() {
     e.preventDefault();
     if (!usuarioEditando) return;
     try {
+      const setorId = setorTextoEdicao.trim() ? await addSetorPersonalizado(setorTextoEdicao) : usuarioEditando.setor_id;
+      const unidade = usuarioEditando.perfil === 'demandante' && usuarioEditando.unidadeDemandante
+        ? await addUnidadeDemandante(usuarioEditando.unidadeDemandante)
+        : usuarioEditando.unidadeDemandante || '';
       await updateUsuario(usuarioEditando.id, {
         perfil: usuarioEditando.perfil,
         ativo: usuarioEditando.ativo,
         mf: usuarioEditando.mf || '',
-        setor_id: usuarioEditando.setor_id,
+        setor_id: setorId,
         ubm: usuarioEditando.ubm || '',
-        unidadeDemandante: usuarioEditando.unidadeDemandante || '',
+        unidadeDemandante: unidade,
       });
       setUsuarioEditando(null);
     } catch (erro) {
@@ -79,7 +97,7 @@ export default function Usuarios() {
 
   const handleCriarUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { nome, email, senha, perfil, setor_id, ativo, mf, unidadeDemandante } = novoUsuarioForm;
+    const { nome, email, senha, perfil, ativo, mf } = novoUsuarioForm;
     if (!nome || !email || !senha) {
       alert("Preencha todos os campos obrigatórios.");
       return;
@@ -94,6 +112,10 @@ export default function Usuarios() {
     try {
       // A senha vai apenas para o Firebase Authentication; nunca é gravada
       // no Firestore.
+      const setor_id = setorTextoNovo.trim() ? await addSetorPersonalizado(setorTextoNovo) : novoUsuarioForm.setor_id;
+      const unidadeDemandante = perfil === 'demandante' && novoUsuarioForm.unidadeDemandante
+        ? await addUnidadeDemandante(novoUsuarioForm.unidadeDemandante)
+        : novoUsuarioForm.unidadeDemandante;
       await addUsuario({
         nome,
         email,
@@ -264,15 +286,7 @@ export default function Usuarios() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Setor</label>
-                <select
-                  value={usuarioEditando.setor_id}
-                  onChange={(e) => setUsuarioEditando({ ...usuarioEditando, setor_id: e.target.value })}
-                  className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm rounded-md border"
-                >
-                  {setores.map((setor) => (
-                    <option key={setor.id} value={setor.id}>{setor.sigla} - {setor.nome}</option>
-                  ))}
-                </select>
+                <CampoSetor id="setor-edicao" valor={setorTextoEdicao} onChange={setSetorTextoEdicao} setores={setores} />
               </div>
 
               <div>
@@ -307,16 +321,7 @@ export default function Usuarios() {
               {usuarioEditando.perfil === 'demandante' && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Unidade Demandante</label>
-                  <select
-                    value={usuarioEditando.unidadeDemandante ?? ''}
-                    onChange={(e) => setUsuarioEditando({ ...usuarioEditando, unidadeDemandante: e.target.value })}
-                    className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm rounded-md border"
-                  >
-                    <option value="">Selecione...</option>
-                    {OPCOES_UNIDADE_DEMANDANTE.map((opcao) => (
-                      <option key={opcao} value={opcao}>{opcao}</option>
-                    ))}
-                  </select>
+                  <CampoUnidadeDemandante id="unidade-edicao" valor={usuarioEditando.unidadeDemandante ?? ''} onChange={(t) => setUsuarioEditando({ ...usuarioEditando, unidadeDemandante: t })} />
                   <p className="mt-2 text-xs text-gray-500">
                     Define quais IRPs (Planejamento) aparecem pra esse usuário responder.
                   </p>
@@ -404,15 +409,7 @@ export default function Usuarios() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Setor</label>
-                <select
-                  value={novoUsuarioForm.setor_id}
-                  onChange={(e) => setNovoUsuarioForm({...novoUsuarioForm, setor_id: e.target.value})}
-                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 sm:text-sm"
-                >
-                  {setores.map(setor => (
-                    <option key={setor.id} value={setor.id}>{setor.sigla} - {setor.nome}</option>
-                  ))}
-                </select>
+                <CampoSetor id="setor-novo" valor={setorTextoNovo} onChange={setSetorTextoNovo} setores={setores} />
               </div>
 
               <div>
@@ -445,16 +442,7 @@ export default function Usuarios() {
               {novoUsuarioForm.perfil === 'demandante' && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Unidade Demandante</label>
-                  <select
-                    value={novoUsuarioForm.unidadeDemandante}
-                    onChange={(e) => setNovoUsuarioForm({ ...novoUsuarioForm, unidadeDemandante: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 sm:text-sm"
-                  >
-                    <option value="">Selecione...</option>
-                    {OPCOES_UNIDADE_DEMANDANTE.map((opcao) => (
-                      <option key={opcao} value={opcao}>{opcao}</option>
-                    ))}
-                  </select>
+                  <CampoUnidadeDemandante id="unidade-novo" valor={novoUsuarioForm.unidadeDemandante} onChange={(t) => setNovoUsuarioForm({ ...novoUsuarioForm, unidadeDemandante: t })} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 sm:text-sm" />
                 </div>
               )}
 

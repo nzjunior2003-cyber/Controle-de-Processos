@@ -15,12 +15,12 @@ import { sincronizarProcessoNaPlanilha } from '../lib/sheetsService';
 import { ehItemDotacaoOrcamentaria, limparClassificacoes } from '../lib/orcamento';
 import DotacaoOrcamentariaEditor from '../components/processo/DotacaoOrcamentariaEditor';
 import { AdicionarEtapa, BotaoExcluirEtapa } from '../components/processo/ControlesChecklistMaster';
+import CampoUnidadeDemandante from '../components/ui/CampoUnidadeDemandante';
 import type { ClassificacaoOrcamentaria } from '../types';
 import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, fonteIndefinida, normalizarPrd, prdDuplicado } from '../lib/prds';
 import {
   OPCOES_FONTE_PROCESSO,
   OPCOES_NATUREZA_DESPESA,
-  OPCOES_UNIDADE_DEMANDANTE,
   processoParaDadosPlanilha,
   SUBFASE_CONTRATADO,
 } from '../lib/planilhaProcessos';
@@ -31,7 +31,7 @@ const MODALIDADES_ARP = ['Adesão', 'Partícipe'];
 
 export default function NovoProcesso() {
   const { id } = useParams<{ id: string }>();
-  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual, prds, empenhos } = useApp();
+  const { addProcesso, updateProcesso, processos, pcas, irps, procedimentos, contratos, usuarioAtual, prds, empenhos, addUnidadeDemandante } = useApp();
   const navigate = useNavigate();
   const etapasPorRito = useEtapasPorRito();
 
@@ -239,6 +239,8 @@ export default function NovoProcesso() {
 
     setSalvando(true);
     try {
+      // Unidade nova (ou escrita de outro jeito): usa a grafia oficial e, se for nova, cadastra para todos.
+      const unidadeOficial = await addUnidadeDemandante(unidadeDemandante);
       const valorEstimadoNumero = valorEstimado ? Number(valorEstimado.replace(',', '.')) : undefined;
 
       const agoraIso = new Date().toISOString();
@@ -248,7 +250,7 @@ export default function NovoProcesso() {
         numero_processo: numeroProcesso,
         objeto,
         descricao,
-        unidade_demandante: unidadeDemandante,
+        unidade_demandante: unidadeOficial,
         pca_id: pcaId || '',
         rito_processual: ritoProcessual,
         checklist_rito: checklistLocal,
@@ -312,7 +314,7 @@ export default function NovoProcesso() {
               numero_processo: numeroProcesso,
               objeto,
               descricao,
-              unidade_demandante: unidadeDemandante,
+              unidade_demandante: unidadeOficial,
               natureza_despesa: naturezaDespesa,
               fonte,
               valor_estimado: valorEstimadoNumero,
@@ -452,18 +454,7 @@ export default function NovoProcesso() {
               <label htmlFor="unidadeDemandante" className="block text-sm font-medium text-gray-700">
                 Unidade Demandante <span className="text-red-500">*</span>
               </label>
-              <select
-                id="unidadeDemandante"
-                required
-                value={unidadeDemandante}
-                onChange={(e) => setUnidadeDemandante(e.target.value)}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-2 px-3 border bg-white"
-              >
-                <option value="">Selecione a Unidade...</option>
-                {OPCOES_UNIDADE_DEMANDANTE.map((opcao) => (
-                  <option key={opcao} value={opcao}>{opcao}</option>
-                ))}
-              </select>
+              <CampoUnidadeDemandante id="unidadeDemandante" required valor={unidadeDemandante} onChange={setUnidadeDemandante} />
             </div>
 
             <div className="md:col-span-2">

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { OPCOES_UNIDADE_DEMANDANTE } from '../../lib/planilhaProcessos';
+import { useUnidadesDemandantes } from '../../hooks/useUnidadesDemandantes';
+import { grafiaDaUnidade, normalizarChave } from '../../lib/cadastroLivre';
 import { STATUS_IRP_LABELS, type EsferaOrgaoIrp, type StatusIrp } from '../../types';
 
 const paraDataInput = (isoOuVazio?: string) => (isoOuVazio ? isoOuVazio.split('T')[0] : '');
@@ -11,7 +12,9 @@ const ESFERAS: EsferaOrgaoIrp[] = ['Federal', 'Distrital', 'Estadual'];
 
 export default function IrpForm() {
   const { id } = useParams<{ id: string }>();
-  const { irps, addIrp, updateIrp, deleteIrp, usuarioAtual } = useApp();
+  const { irps, addIrp, updateIrp, deleteIrp, usuarioAtual, addUnidadeDemandante } = useApp();
+  const unidades = useUnidadesDemandantes();
+  const [outraUnidade, setOutraUnidade] = useState('');
   const navigate = useNavigate();
 
   const emEdicao = !!id;
@@ -31,7 +34,7 @@ export default function IrpForm() {
   const hoje = new Date().toISOString().split('T')[0];
   const [dataPublicacao, setDataPublicacao] = useState(paraDataInput(irp?.dataPublicacao) || hoje);
   const [prazoManifestacao, setPrazoManifestacao] = useState(paraDataInput(irp?.prazoManifestacao));
-  const [setoresDemandantes, setSetoresDemandantes] = useState<string[]>(irp?.setoresDemandantes ?? []);
+  const [setoresDemandantesDigitados, setSetoresDemandantes] = useState<string[]>(irp?.setoresDemandantes ?? []);
   const [status, setStatus] = useState<StatusIrp>(irp?.status ?? 'aberta');
   const [linkEdital, setLinkEdital] = useState(irp?.linkEdital ?? '');
   const [observacaoResposta, setObservacaoResposta] = useState(irp?.observacaoResposta ?? '');
@@ -40,6 +43,14 @@ export default function IrpForm() {
 
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+
+  // Unidade que não está na lista: entra já marcada e é cadastrada para todos ao salvar a IRP.
+  const adicionarOutraUnidade = () => {
+    const nome = grafiaDaUnidade(outraUnidade, unidades);
+    if (!nome) return;
+    setSetoresDemandantes((prev) => (prev.some((s) => normalizarChave(s) === normalizarChave(nome)) ? prev : [...prev, nome]));
+    setOutraUnidade('');
+  };
 
   const handleToggleSetor = (setor: string) => {
     setSetoresDemandantes((prev) =>
@@ -53,6 +64,7 @@ export default function IrpForm() {
 
     setSalvando(true);
     try {
+      const setoresDemandantes = await Promise.all(setoresDemandantesDigitados.map((u) => addUnidadeDemandante(u)));
       const dadosComuns = {
         esferaOrgao,
         orgaoGerenciador,
@@ -305,14 +317,14 @@ export default function IrpForm() {
                 Setores Demandantes <span className="text-red-500">*</span>
               </label>
               <div className="flex flex-wrap gap-2">
-                {OPCOES_UNIDADE_DEMANDANTE.map((setor) => (
+                {unidades.map((setor) => (
                   <button
                     type="button"
                     key={setor}
                     disabled={cadastroBloqueado}
                     onClick={() => handleToggleSetor(setor)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium border disabled:cursor-not-allowed disabled:opacity-70 ${
-                      setoresDemandantes.includes(setor)
+                      setoresDemandantesDigitados.includes(setor)
                         ? 'bg-red-700 text-white border-red-700'
                         : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
                     }`}
@@ -321,6 +333,23 @@ export default function IrpForm() {
                   </button>
                 ))}
               </div>
+              {!cadastroBloqueado && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    aria-label="Outra unidade demandante"
+                    value={outraUnidade}
+                    onChange={(e) => setOutraUnidade(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarOutraUnidade(); } }}
+                    placeholder="Outra unidade (não está na lista)"
+                    className="block w-64 max-w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-1.5 px-2.5 border"
+                  />
+                  <button type="button" onClick={adicionarOutraUnidade} disabled={!outraUnidade.trim()} className="px-3 py-1.5 text-xs font-medium rounded-md border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50">
+                    Adicionar
+                  </button>
+                  <span className="text-xs text-gray-500">A unidade nova fica cadastrada para todos ao salvar.</span>
+                </div>
+              )}
             </div>
 
             <div>
