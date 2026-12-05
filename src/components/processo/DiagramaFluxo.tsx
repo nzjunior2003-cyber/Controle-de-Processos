@@ -118,7 +118,7 @@ export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, 
             <div className="shrink-0" style={{ width: LARGURA_PISCINA }}>
               {diagrama.piscinas.map((p) => (
                 <div key={p.nome} className="flex items-center justify-center border-b border-r border-gray-300 bg-gray-100" style={{ height: p.h * zoom }}>
-                  <span className="flex items-center justify-center overflow-hidden text-center text-[10px] font-bold uppercase leading-[11px] tracking-wide text-gray-600" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '100%', maxHeight: p.h * zoom - 6 }}>{p.nome}</span>
+                  <span className="flex items-center justify-center overflow-hidden text-center font-bold uppercase tracking-wide text-gray-600" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '100%', maxHeight: p.h * zoom - 6, fontSize: Math.max(6, Math.min(10, 10 * zoom)), lineHeight: 1.1 }}>{p.nome}</span>
                 </div>
               ))}
             </div>
