@@ -26,6 +26,8 @@ interface Props {
   onMover?: (etapaId: string) => void;
   /** Responde uma decisão (Sim/Não) do fluxo. */
   onResponder?: (campo: CampoDecisao, valor: boolean) => void;
+  /** Gravando: trava os botões para não gravar duas vezes. */
+  ocupado?: boolean;
 }
 
 const ROTULO_PISCINA = 22;
@@ -60,7 +62,7 @@ function useTelaEstreita(): boolean {
  * outra etapa) e, abaixo, o mapa em piscinas e raias. O mapa mostra só o trecho ao redor da etapa
  * atual (cabe na tela, sem rolar); "Ver fluxo completo" mostra tudo.
  */
-export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, onMover, onResponder }: Props) {
+export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, onMover, onResponder, ocupado = false }: Props) {
   const estreita = useTelaEstreita();
   const [completo, setCompleto] = useState(false);
   const [deslocamento, setDeslocamento] = useState(0);
@@ -246,7 +248,7 @@ export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, 
       type="button"
       aria-label={titulo}
       title={titulo}
-      disabled={!ativo}
+      disabled={!ativo || ocupado}
       onClick={acao}
       className={`flex min-w-[9.5rem] flex-col items-start rounded-lg border px-3 py-1.5 text-left text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${destaque ? 'border-red-700 bg-red-700 text-white hover:bg-red-800' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-50'}`}
     >
@@ -285,8 +287,8 @@ export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, 
         {podeEditar && perguntaPendente && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2" role="group" aria-label="Decisão em aberto">
             <span className="text-sm font-medium text-amber-900">{perguntaPendente.texto}</span>
-            <button type="button" onClick={() => onResponder?.(perguntaPendente.campo as CampoDecisao, true)} aria-label={`${perguntaPendente.texto} — Sim`} className="rounded-md bg-red-700 px-4 py-1 text-sm font-semibold text-white hover:bg-red-800">Sim</button>
-            <button type="button" onClick={() => onResponder?.(perguntaPendente.campo as CampoDecisao, false)} aria-label={`${perguntaPendente.texto} — Não`} className="rounded-md border border-gray-300 bg-white px-4 py-1 text-sm font-semibold text-gray-800 hover:bg-gray-50">Não</button>
+            <button type="button" disabled={ocupado} onClick={() => onResponder?.(perguntaPendente.campo as CampoDecisao, true)} aria-label={`${perguntaPendente.texto} — Sim`} className="rounded-md bg-red-700 px-4 py-1 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">Sim</button>
+            <button type="button" disabled={ocupado} onClick={() => onResponder?.(perguntaPendente.campo as CampoDecisao, false)} aria-label={`${perguntaPendente.texto} — Não`} className="rounded-md border border-gray-300 bg-white px-4 py-1 text-sm font-semibold text-gray-800 hover:bg-gray-50">Não</button>
           </div>
         )}
 
@@ -301,7 +303,7 @@ export default function DiagramaFluxo({ processo, historico, fluxo, podeEditar, 
                 </optgroup>
               ))}
             </select>
-            <button type="button" disabled={!selecionada || selecionada === atualId} onClick={() => mover(selecionada)} className="rounded-md bg-red-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-45">
+            <button type="button" disabled={!selecionada || selecionada === atualId || ocupado} onClick={() => mover(selecionada)} className="rounded-md bg-red-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-45">
               Mover o processo para esta etapa
             </button>
           </div>
