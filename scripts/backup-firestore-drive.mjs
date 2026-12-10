@@ -56,6 +56,23 @@ const COLECOES = [
   'portarias',
   'logs_acesso',
   'logs_auditoria',
+  // Coleções do Financeiro, do orçamento e dos cadastros livres (antes ficavam fora do backup).
+  'pagamentos',
+  'empenhos',
+  'dotacoes',
+  'prds',
+  'irps',
+  'aditivos_arp',
+  'apostilamentos',
+  'catalogo_orcamentario',
+  'config_fluxo',
+  'ajustes_rito',
+  'ref_pmoc',
+  'matriculas',
+  'setores_personalizados',
+  'unidades_demandantes',
+  // Fora de propósito: notificacoes e push_subscriptions (efêmeras/ligadas a dispositivos),
+  // sincronizacoes (controle técnico) e busca_publica (derivada, regenerada pelo script próprio).
 ];
 
 function validarConfiguracao() {

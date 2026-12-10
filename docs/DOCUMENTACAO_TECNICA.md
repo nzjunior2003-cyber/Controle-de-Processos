@@ -138,7 +138,7 @@ Nenhuma dessas integrações usa Keycloak ou SI3 — ver
   plano de reversão automatizado (reversão hoje seria manual, via
   `git revert` + novo deploy).
 - **Backup diário automatizado** ([`backup-firestore.yml`](../.github/workflows/backup-firestore.yml)):
-  exporta todas as coleções do Firestore e envia para uma pasta no Google
+  exporta as coleções de dados do Firestore (lista explícita no script) e envia para uma pasta no Google
   Drive, via `scripts/backup-firestore-drive.mjs`.
 - **Alertas automáticos diários** ([`alertas-contratos.yml`](../.github/workflows/alertas-contratos.yml)):
   envia e-mail aos fiscais de contratos próximos do vencimento
