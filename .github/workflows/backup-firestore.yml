@@ -2,8 +2,10 @@ name: Backup diário para o Google Drive
 
 on:
   schedule:
-    # 06:00 UTC = 03:00 em Belém (UTC-3)
-    - cron: '0 6 * * *'
+    # 08:23 UTC = 05:23 em Belém (UTC-3), logo depois que a cota diária de leituras do
+    # Firestore (plano Spark, 50 mil/dia) zera à meia-noite do Pacífico (08:00 UTC).
+    # Minuto "quebrado" de propósito: o GitHub atrasa mais os agendamentos na hora cheia.
+    - cron: '23 8 * * *'
   workflow_dispatch:
 
 jobs:

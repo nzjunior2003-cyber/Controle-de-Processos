@@ -2,8 +2,10 @@ name: Atualizar índice de busca pública
 
 on:
   schedule:
-    # A cada hora
-    - cron: '0 * * * *'
+    # A cada 2 horas, das 07:41 às 19:41 em Belém (10:41-22:41 UTC). Antes rodava de hora em hora,
+    # 24 vezes por dia, e cada rodada lê processos, contratos, estadas_processo e busca_publica
+    # inteiras — o que consumia boa parte da cota diária de leituras do Firestore.
+    - cron: '41 10-22/2 * * *'
   workflow_dispatch:
 
 jobs:
