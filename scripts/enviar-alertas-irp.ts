@@ -118,6 +118,13 @@ async function main() {
 }
 
 main().catch((erro) => {
+  // Código 8 do gRPC = RESOURCE_EXHAUSTED: a cota diária de leituras do Firestore acabou.
+  if (erro && (erro.code === 8 || /RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(erro.message)))) {
+    console.error(
+      'Falha ao processar os alertas de IRP: a cota diária de leituras do Firestore acabou (plano Spark, 50 mil/dia). ' +
+        'Ela zera às 08:00 UTC (05:00 em Belém); rode o workflow de novo depois disso.',
+    );
+  }
   console.error('Falha ao processar os alertas de IRP:', erro);
   process.exit(1);
 });
