@@ -2,8 +2,12 @@ name: Alertas diários de IRP aos setores demandantes
 
 on:
   schedule:
-    # 09:00 UTC = 06:00 em Belém (UTC-3) — início do expediente
-    - cron: '0 9 * * *'
+    # 08:13 UTC = 05:13 em Belém (UTC-3), logo depois que a cota diária de leituras do
+    # Firestore (plano Spark, 50 mil/dia) zera à meia-noite do Pacífico (08:00 UTC). Antes era
+    # 09:00 UTC, mas o GitHub chega a atrasar o agendamento em muitas horas e, quando a rodada
+    # saía à noite, a cota do dia já tinha acabado (RESOURCE_EXHAUSTED em 30/11, 02/12 e 10/12).
+    # Minuto "quebrado" de propósito: o GitHub atrasa mais os agendamentos na hora cheia.
+    - cron: '13 8 * * *'
   workflow_dispatch:
 
 jobs:
