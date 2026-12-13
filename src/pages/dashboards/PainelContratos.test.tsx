@@ -32,8 +32,6 @@ const dados = {
     { id: 'p1', contratoId: 'a', fonteRecurso: 'TESOURO', status: 'em_tramitacao', valorTotal: 300, competencia: '2026-12', criado_em: '', atualizado_em: '' },
   ] as PagamentoContrato[],
   empenhos: [],
-  procedimentos: [],
-  processos: [],
   sancionatorios: [],
 };
 
@@ -85,5 +83,17 @@ describe('PainelContratos', () => {
     fireEvent.change(screen.getByLabelText('Buscar contratos em execução'), { target: { value: 'limpeza para' } });
     expect(within(screen.getByLabelText('Contratos em execução')).getByText('10/2026')).toBeTruthy();
     expect(within(screen.getByLabelText('Contratos em execução')).queryByText('20/2026')).toBeNull();
+  });
+
+  it('mostra o saldo de cada contrato em execução, o de menor percentual primeiro, e não mostra atas', () => {
+    renderizar();
+    const saldo = screen.getByLabelText('Saldo dos contratos');
+    const itens = within(saldo).getAllByRole('listitem');
+    expect(itens).toHaveLength(2);
+    expect(within(itens[0]).getByText('10/2026 — Limpeza Pará Ltda')).toBeTruthy();
+    expect(within(itens[0]).getByText('10% de R$ 1.000,00')).toBeTruthy();
+    expect(within(itens[1]).getByText('20/2026 — Pneus Norte')).toBeTruthy();
+    expect(within(saldo).queryByText(/30\/2025/)).toBeNull();
+    expect(screen.queryByLabelText('Atas de registro de preços')).toBeNull();
   });
 });

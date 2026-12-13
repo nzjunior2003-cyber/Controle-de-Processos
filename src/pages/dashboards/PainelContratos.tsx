@@ -19,15 +19,16 @@ import { useApp } from '../../context/AppContext';
 import { formatarMoeda, LIMITE_CONTRATOS_FISCAL, TIPO_OCORRENCIA_LABELS } from '../../lib/contratos';
 import {
   execucaoPorFonte,
+  LIMITE_SALDO_BAIXO,
   linhaCasaBusca,
   linhasContratosEmExecucao,
   maioresContratos,
   ORDEM_PENDENCIAS,
   pagamentosPorMes,
   PENDENCIAS_META,
-  resumoAtas,
   resumoContratos,
   resumoFiscalizacao,
+  saldoPorContrato,
   vencidosSemEncerramento,
   vencimentosPorMes,
   type LinhaContratoExecucao,
@@ -393,7 +394,7 @@ function Graficos({ linhas }: { linhas: LinhaContratoExecucao[] }) {
   );
 }
 
-// ------------------------------------------------------ fiscalização e atas
+// -------------------------------------------- fiscalização e saldo dos contratos
 
 function Numero({ rotulo, valor, destaque }: { rotulo: string; valor: string; destaque?: boolean }) {
   return (
@@ -449,41 +450,46 @@ function Fiscalizacao({ linhas }: { linhas: LinhaContratoExecucao[] }) {
   );
 }
 
-function Atas() {
-  const { procedimentos, contratos, processos } = useApp();
-  const r = useMemo(() => resumoAtas({ procedimentos, contratos, processos }), [procedimentos, contratos, processos]);
+function SaldoDosContratos({ linhas }: { linhas: LinhaContratoExecucao[] }) {
+  const itens = useMemo(() => saldoPorContrato(linhas), [linhas]);
+  const total = itens.reduce((acc, i) => acc + i.saldo, 0);
+  const baixos = itens.filter((i) => i.valorGlobal > 0 && i.percentualSaldo <= LIMITE_SALDO_BAIXO).length;
   return (
-    <section aria-label="Atas de registro de preços" className="bg-white rounded-lg border border-gray-200 shadow-sm p-4 space-y-3">
+    <section aria-label="Saldo dos contratos" className="bg-white rounded-lg border border-gray-200 shadow-sm p-4 space-y-3">
       <div className="flex items-center gap-2">
-        <FileSignature className="h-4 w-4 text-purple-600" aria-hidden />
-        <h3 className="text-sm font-semibold text-gray-900">Atas de registro de preços vigentes</h3>
+        <Banknote className="h-4 w-4 text-emerald-600" aria-hidden />
+        <h3 className="text-sm font-semibold text-gray-900">Saldo dos contratos</h3>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Numero rotulo="Atas vigentes" valor={String(r.vigentes)} />
-        <Numero rotulo="Valor registrado" valor={formatarMoeda(r.registrado)} />
-        <Numero rotulo="Já utilizado (contratos e processos)" valor={formatarMoeda(r.utilizado)} />
-        <Numero rotulo="Saldo para novas contratações" valor={formatarMoeda(r.saldo)} />
+        <Numero rotulo="Saldo somado dos contratos em execução" valor={formatarMoeda(total)} />
+        <Numero rotulo={`Contratos com até ${LIMITE_SALDO_BAIXO}% de saldo`} valor={String(baixos)} destaque={baixos > 0} />
       </div>
       <div>
-        <p className="text-xs font-medium text-gray-500 mb-1.5">Atas que vencem em até 90 dias</p>
-        {r.vencendo90d.length === 0 ? (
-          <p className="text-sm text-gray-500">Nenhuma ata vencendo nos próximos 90 dias.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {r.vencendo90d.slice(0, 6).map((a) => (
-              <li key={a.id} className="py-1.5 text-sm flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-medium text-gray-900 truncate">{a.numero}{a.fornecedor ? ` — ${a.fornecedor}` : ''}</p>
-                  <p className="text-xs text-gray-500 truncate" title={a.objeto}>{a.objeto}</p>
+        <p className="text-xs font-medium text-gray-500 mb-1.5">Saldo por contrato, do menor percentual para o maior</p>
+        <ul className="divide-y divide-gray-100 max-h-80 overflow-y-auto pr-1">
+          {itens.map((i) => {
+            const baixo = i.valorGlobal > 0 && i.percentualSaldo <= LIMITE_SALDO_BAIXO;
+            return (
+              <li key={i.id} className="py-1.5 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 truncate">{i.numero}{i.empresa ? ` — ${i.empresa}` : ''}</p>
+                    <p className="text-xs text-gray-500 truncate" title={i.objeto}>{i.objeto}</p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className={`tabular-nums font-medium ${baixo ? 'text-amber-700' : 'text-gray-900'}`}>{formatarMoeda(i.saldo)}</p>
+                    <p className="text-xs text-gray-500 tabular-nums">
+                      {i.valorGlobal > 0 ? `${i.percentualSaldo.toFixed(0)}% de ${formatarMoeda(i.valorGlobal)}` : 'sem valor global'}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-right flex-shrink-0">
-                  <SeloDias dias={a.diasRestantes} />
-                  <p className="text-xs text-gray-500 mt-0.5">saldo {formatarMoeda(Math.max(0, a.saldo))}</p>
+                <div className="mt-1 h-1.5 rounded-full bg-gray-100 overflow-hidden" aria-hidden>
+                  <div className={`h-full rounded-full ${baixo ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${i.percentualSaldo}%` }} />
                 </div>
               </li>
-            ))}
-          </ul>
-        )}
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
@@ -494,17 +500,17 @@ function Atas() {
 /**
  * Dashboard executivo dos contratos em execução: junta Gestão de Contratos
  * (vigência, valores, saldo), Fiscal do Contrato (NFs, ocorrências, fiscais),
- * Contratos e ARP's (atas, sancionatórios) e Financeiro (pago, a pagar,
+ * Contratos e ARP's (sancionatórios) e Financeiro (pago, a pagar,
  * empenhos). Usa só o que o sistema já carregou — não abre nenhuma leitura
  * nova no Firestore.
  */
 export default function PainelContratos() {
-  const { contratos, execucoes, ocorrencias, pagamentos, empenhos, procedimentos, processos, sancionatorios } = useApp();
+  const { contratos, execucoes, ocorrencias, pagamentos, empenhos, sancionatorios } = useApp();
   const [filtro, setFiltro] = useState<PendenciaContrato | null>(null);
 
   const linhas = useMemo(
-    () => linhasContratosEmExecucao({ contratos, execucoes, ocorrencias, pagamentos, empenhos, procedimentos, processos, sancionatorios }),
-    [contratos, execucoes, ocorrencias, pagamentos, empenhos, procedimentos, processos, sancionatorios],
+    () => linhasContratosEmExecucao({ contratos, execucoes, ocorrencias, pagamentos, empenhos, sancionatorios }),
+    [contratos, execucoes, ocorrencias, pagamentos, empenhos, sancionatorios],
   );
   const resumo = useMemo(() => resumoContratos(linhas, pagamentos), [linhas, pagamentos]);
   const vencidos = useMemo(() => vencidosSemEncerramento(contratos).length, [contratos]);
@@ -549,7 +555,7 @@ export default function PainelContratos() {
           <Graficos linhas={linhas} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Fiscalizacao linhas={linhas} />
-            <Atas />
+            <SaldoDosContratos linhas={linhas} />
           </div>
         </>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Contrato, Empenho, PagamentoContrato, ProcedimentoLicitatorio, ProcessoSancionatorio } from '../types';
+import type { Contrato, Empenho, PagamentoContrato, ProcessoSancionatorio } from '../types';
 import type { ExecucaoContrato, Ocorrencia } from './contratos';
 import {
   contratoEmExecucao,
@@ -8,9 +8,9 @@ import {
   linhasContratosEmExecucao,
   maioresContratos,
   pagamentosPorMes,
-  resumoAtas,
   resumoContratos,
   resumoFiscalizacao,
+  saldoPorContrato,
   sancionatorioEmCurso,
   vencidosSemEncerramento,
   vencimentosPorMes,
@@ -47,8 +47,6 @@ const vazio: DadosPainelContratos = {
   ocorrencias: [],
   pagamentos: [],
   empenhos: [],
-  procedimentos: [],
-  processos: [],
   sancionatorios: [],
 };
 
@@ -183,24 +181,25 @@ describe('resumoFiscalizacao', () => {
   });
 });
 
-describe('resumoAtas', () => {
-  it('só atas vigentes cadastradas à mão, com saldo e as que vencem em 90 dias', () => {
-    const ata = (extra: Partial<ProcedimentoLicitatorio>) =>
-      ({ id: 'ata', pae: '', numero: 'ARP 1/2026', modalidade: 'Adesão', objeto: 'Pneus', fase: '', dataPublicacao: '', previsaoAbertura: '', valorHomologado: 'R$ 10.000,00', vigenciaArp: '2027-01-20', ...extra }) as ProcedimentoLicitatorio;
-    const procedimentos = [
-      ata({}),
-      ata({ id: 'longe', vigenciaArp: '2027-11-01', valorHomologado: 'R$ 5.000,00' }),
-      ata({ id: 'vencida', vigenciaArp: '2026-11-01' }),
-      ata({ id: 'auto', isAuto: true }),
-      ata({ id: 'pregao', modalidade: 'Pregão Eletrônico', registroPrecos: false }),
-    ];
-    const contratos = [contrato({ id: 'k', arpId: 'ata', valorGlobal: 4000 })];
-    const r = resumoAtas({ procedimentos, contratos, processos: [] }, HOJE);
-    expect(r.vigentes).toBe(2);
-    expect(r.registrado).toBe(15000);
-    expect(r.utilizado).toBe(4000);
-    expect(r.saldo).toBe(11000);
-    expect(r.vencendo90d.map((a) => a.id)).toEqual(['ata']);
+describe('saldoPorContrato', () => {
+  it('saldo de cada contrato, do menor percentual restante para o maior', () => {
+    const linhas = linhasContratosEmExecucao(
+      {
+        ...vazio,
+        contratos: [
+          contrato({ id: 'cheio', numero: '1/2026', valorGlobal: 1000, saldoAtualFinanceiro: 900 }),
+          contrato({ id: 'baixo', numero: '2/2026', valorGlobal: 10000, saldoAtualFinanceiro: 1000 }),
+          contrato({ id: 'negativo', numero: '3/2026', valorGlobal: 500, saldoAtualFinanceiro: -50 }),
+          contrato({ id: 'vencido', numero: '4/2026', fimVigencia: '2026-11-01', saldoAtualFinanceiro: 10 }),
+        ],
+      },
+      HOJE,
+    );
+    const r = saldoPorContrato(linhas);
+    expect(r.map((i) => i.id)).toEqual(['negativo', 'baixo', 'cheio']);
+    expect(r[0]).toMatchObject({ saldo: 0, percentualSaldo: 0 });
+    expect(r[1]).toMatchObject({ saldo: 1000, percentualSaldo: 10 });
+    expect(r[2]).toMatchObject({ saldo: 900, percentualSaldo: 90 });
   });
 });
 

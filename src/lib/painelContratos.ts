@@ -3,12 +3,11 @@
  * Dashboard Corporativo). Só cruza dados que o sistema já carrega — Gestão
  * de Contratos, Fiscal do Contrato, Contratos e ARP's e Financeiro — e
  * reaproveita as regras desses módulos (status de vigência, saldo de
- * empenho, NFs a pagar, saldo da ata). Nada aqui lê ou grava no Firestore.
+ * empenho, NFs a pagar). Nada aqui lê ou grava no Firestore.
  */
 import { addMonths, differenceInDays, format, startOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import type { Contrato, Empenho, PagamentoContrato, ProcedimentoLicitatorio, Processo, ProcessoSancionatorio } from '../types';
-import { ehProcedimentoArp, saldoDaArp } from './arp';
+import type { Contrato, Empenho, PagamentoContrato, ProcessoSancionatorio } from '../types';
 import {
   calcularStatusContrato,
   LIMITE_CONTRATOS_FISCAL,
@@ -64,8 +63,6 @@ export interface DadosPainelContratos {
   ocorrencias: Ocorrencia[];
   pagamentos: PagamentoContrato[];
   empenhos: Empenho[];
-  procedimentos: ProcedimentoLicitatorio[];
-  processos: Pick<Processo, 'id' | 'numero_processo' | 'objeto' | 'arpUtilizada'>[];
   sancionatorios: ProcessoSancionatorio[];
 }
 
@@ -243,56 +240,36 @@ export function resumoFiscalizacao(
   };
 }
 
-export interface AtaVigente {
+export interface SaldoContrato {
   id: string;
   numero: string;
+  empresa: string;
   objeto: string;
-  fornecedor: string;
-  vigencia: string;
-  diasRestantes: number;
-  registrado: number;
-  utilizado: number;
+  valorGlobal: number;
   saldo: number;
+  /** % do valor global que ainda resta (0 quando o contrato não tem valor). */
+  percentualSaldo: number;
 }
 
-export interface ResumoAtas {
-  vigentes: number;
-  registrado: number;
-  utilizado: number;
-  saldo: number;
-  vencendo90d: AtaVigente[];
-}
-
-/** Atas de registro de preços vigentes (módulo Contratos e ARP's), com o saldo que ainda pode virar contrato. */
-export function resumoAtas(dados: Pick<DadosPainelContratos, 'procedimentos' | 'contratos' | 'processos'>, hoje: Date = new Date()): ResumoAtas {
-  const atas: AtaVigente[] = dados.procedimentos
-    .filter((p) => ehProcedimentoArp(p) && !p.isAuto)
-    .map((p) => {
-      const fim = lerData(p.vigenciaArp);
-      return { p, dias: fim ? differenceInDays(fim, hoje) : null };
-    })
-    .filter((x): x is { p: ProcedimentoLicitatorio; dias: number } => x.dias !== null && x.dias >= 0)
-    .map(({ p, dias }) => {
-      const saldo = saldoDaArp(p, dados.contratos, dados.processos);
+/**
+ * Saldo financeiro de cada contrato em execução, do menor percentual restante
+ * pro maior, pra que os contratos perto de acabar o dinheiro apareçam primeiro.
+ */
+export function saldoPorContrato(linhas: LinhaContratoExecucao[]): SaldoContrato[] {
+  return linhas
+    .map((l) => {
+      const saldo = Math.max(0, l.saldoFinanceiro);
       return {
-        id: p.id,
-        numero: p.numero,
-        objeto: p.objeto,
-        fornecedor: p.fornecedorNome || p.orgaoGerenciador || '',
-        vigencia: p.vigenciaArp as string,
-        diasRestantes: dias,
-        registrado: saldo.registrado,
-        utilizado: saldo.utilizado,
-        saldo: saldo.saldo,
+        id: l.id,
+        numero: l.numero,
+        empresa: l.empresa,
+        objeto: l.objeto,
+        valorGlobal: l.valorGlobal,
+        saldo,
+        percentualSaldo: l.valorGlobal > 0 ? Math.min(100, (saldo / l.valorGlobal) * 100) : 0,
       };
-    });
-  return {
-    vigentes: atas.length,
-    registrado: atas.reduce((acc, a) => acc + a.registrado, 0),
-    utilizado: atas.reduce((acc, a) => acc + a.utilizado, 0),
-    saldo: atas.reduce((acc, a) => acc + Math.max(0, a.saldo), 0),
-    vencendo90d: atas.filter((a) => a.diasRestantes <= 90).sort((a, b) => a.diasRestantes - b.diasRestantes),
-  };
+    })
+    .sort((a, b) => a.percentualSaldo - b.percentualSaldo || a.saldo - b.saldo);
 }
 
 /**
