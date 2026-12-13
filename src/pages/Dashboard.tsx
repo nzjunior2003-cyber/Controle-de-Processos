@@ -1,18 +1,20 @@
 import { useState } from 'react';
-import { BarChart3, ClipboardList } from 'lucide-react';
+import { BarChart3, ClipboardList, FileSignature } from 'lucide-react';
 import PainelProcessos from './dashboards/PainelProcessos';
 import PainelPca from './dashboards/PainelPca';
+import PainelContratos from './dashboards/PainelContratos';
 
 /**
- * Dashboard: apenas o Painel de Processos e o Painel do PCA, para todos os
- * perfis (ambos já são de leitura liberada pelas regras do Firestore). Os
- * dashboards por módulo (Apoio, Contratos, Gestão, Fiscal, Executivo) foram
- * retirados daqui; os componentes continuam em ./dashboards, sem uso.
+ * Dashboard: Painel de Processos, Painel do PCA e Dashboard Executivo (contratos
+ * em execução), para todos os perfis (as coleções usadas já são de leitura
+ * liberada pelas regras do Firestore e já vêm carregadas pelo AppContext). Os
+ * dashboards antigos por módulo continuam em ./dashboards, sem uso.
  */
 export default function Dashboard() {
   const abas = [
     { id: 'painel-processos', nome: 'Painel de Processos', icon: BarChart3, Componente: PainelProcessos },
     { id: 'painel-pca', nome: 'Painel do PCA', icon: ClipboardList, Componente: PainelPca },
+    { id: 'dashboard-executivo', nome: 'Dashboard Executivo', icon: FileSignature, Componente: PainelContratos },
   ];
 
   const [abaAtiva, setAbaAtiva] = useState(abas[0]?.id);
