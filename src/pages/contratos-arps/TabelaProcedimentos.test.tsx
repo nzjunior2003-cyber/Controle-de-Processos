@@ -40,20 +40,41 @@ const aditivo = (extra: Partial<AditivoArp> = {}): AditivoArp => ({
   ...extra,
 });
 
-function abrir(aditivos: AditivoArp[] = [], procedimento: ProcedimentoLicitatorio = ata) {
+function abrir(aditivos: AditivoArp[] = [], procedimento: ProcedimentoLicitatorio = ata, podeEditar = false) {
   render(
     <MemoryRouter>
-      <TabelaProcedimentos dados={[procedimento]} getPcaTitleByProcesso={() => null} podeEditar={false} onEditar={() => {}} aditivosArp={aditivos} />
+      <TabelaProcedimentos dados={[procedimento]} getPcaTitleByProcesso={() => null} podeEditar={podeEditar} onEditar={() => {}} aditivosArp={aditivos} />
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByText(/Gerenciador da ARP 022\/2025/));
 }
 
 describe('TabelaProcedimentos — detalhes da ata', () => {
-  it('mostra CNPJ, nome do fornecedor e contato', () => {
+  it('o título é "Detalhes da ARP" para ata e "Detalhes do Procedimento" para os demais', () => {
     abrir();
-    expect(screen.getByText('03.928.511/0001-66')).toBeTruthy();
+    expect(screen.getByText('Detalhes da ARP')).toBeTruthy();
+    expect(screen.queryByText('Detalhes do Procedimento')).toBeNull();
+    cleanup();
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos
+          dados={[{ ...ata, id: 'p1', numero: '010/2025', modalidade: 'Pregão Eletrônico', registroPrecos: false, vigenciaArp: undefined }]}
+          getPcaTitleByProcesso={() => null}
+          podeEditar={false}
+          onEditar={() => {}}
+          aditivosArp={[]}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText(/Pregão Eletrônico 010\/2025/));
+    expect(screen.getByText('Detalhes do Procedimento')).toBeTruthy();
+  });
+
+  it('o fornecedor aparece num bloco só: razão social, CNPJ e contato', () => {
+    abrir();
+    expect(screen.getAllByText('Fornecedor')).toHaveLength(1);
     expect(screen.getByText('Alfa Equipamentos Ltda')).toBeTruthy();
+    expect(screen.getByText('CNPJ 03.928.511/0001-66')).toBeTruthy();
     expect(screen.getByText('contato@alfa.com.br')).toBeTruthy();
     expect(screen.getByText('(91) 3000-0000')).toBeTruthy();
   });
@@ -89,8 +110,47 @@ describe('TabelaProcedimentos — detalhes da ata', () => {
 
   it('dados do fornecedor ausentes não deixam campos vazios na tela', () => {
     abrir([], { ...ata, fornecedor: undefined, fornecedorNome: undefined, fornecedorEmail: undefined, fornecedorTelefone: undefined });
-    expect(screen.queryByText('CNPJ')).toBeNull();
-    expect(screen.queryByText('Contato')).toBeNull();
+    expect(screen.queryByText('Fornecedor')).toBeNull();
+    expect(screen.queryByText(/CNPJ/)).toBeNull();
+  });
+
+  it('quem edita vê "Editar ARP" e não vê mais o botão "Aditivos"', () => {
+    abrir([], ata, true);
+    expect(screen.getByText('Editar ARP')).toBeTruthy();
+    expect(screen.queryByText('Editar Procedimento')).toBeNull();
+    expect(screen.queryByText('Aditivos')).toBeNull();
+  });
+
+  it('a etiqueta da ata mostra a situação pela vigência, e não mais "Pendente"', () => {
+    const emDias = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    abrir([], { ...ata, vigenciaArp: emDias(45) });
+    expect(screen.getByText('Vence em 45 dias')).toBeTruthy();
+    expect(screen.queryByText('Pendente')).toBeNull();
+    cleanup();
+    abrir([], { ...ata, vigenciaArp: emDias(400) });
+    expect(screen.getByText('Vigente')).toBeTruthy();
+    cleanup();
+    abrir([aditivo({ novaFimVigencia: emDias(20) })], { ...ata, vigenciaArp: emDias(-10) });
+    expect(screen.getByText('Vence em 20 dias')).toBeTruthy();
+  });
+
+  it('procedimento que não é ata mantém a fase na etiqueta', () => {
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos
+          dados={[{ ...ata, id: 'p1', numero: '010/2025', modalidade: 'Pregão Eletrônico', registroPrecos: false, fase: 'Em Andamento' }]}
+          getPcaTitleByProcesso={() => null}
+          podeEditar={false}
+          onEditar={() => {}}
+          aditivosArp={[]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Em Andamento')).toBeTruthy();
   });
 
   it('no cronograma da linha, a ata mostra a vigência (com aditivo) no lugar da abertura', () => {

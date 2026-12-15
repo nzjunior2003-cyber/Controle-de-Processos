@@ -164,7 +164,7 @@ interface AppContextData {
   /** Prazos do fluxo de compras editados por DAL/Master (undefined = valem os padrões do código). */
   configPrazos: ConfigPrazos | undefined;
   aditivosArp: AditivoArp[];
-  /** Prorroga a vigência de uma ata (ARP/adesão/partícipe) e registra o aditivo. */
+  /** Registra um aditivo de ata (ARP/adesão/partícipe); se ele prorroga o prazo, atualiza a vigência da ata. */
   addAditivoArp: (dados: Omit<AditivoArp, 'id' | 'criado_em' | 'vigenciaAnterior'>) => Promise<void>;
   /** Guarda o PDF do termo aditivo (já enviado ao Drive) num aditivo de ARP que ainda não o tinha. */
   anexarTermoAditivoArp: (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => Promise<void>;
@@ -1820,6 +1820,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       if (perfil !== 'master' && perfil !== 'contratos') {
         throw new Error('Você não tem permissão para registrar aditivos de ARP.');
       }
+      if (!dados.novaFimVigencia && !dados.observacao?.trim()) {
+        throw new Error('Informe a nova vigência ou, se o termo não prorroga o prazo, descreva na observação o que ele altera.');
+      }
       const numero = dados.numero.trim().toLowerCase();
       if (aditivosArp.some((a) => a.procedimentoId === dados.procedimentoId && a.numero.trim().toLowerCase() === numero)) {
         throw new Error(`Já existe um aditivo nº ${dados.numero} registrado nesta ata.`);
@@ -1833,7 +1836,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         if (!snap.exists()) throw new Error('Ata não encontrada.');
         const anterior = (snap.data() as ProcedimentoLicitatorio).vigenciaArp ?? '';
         transacao.set(aditivoRef, { ...dados, vigenciaAnterior: anterior, criado_em: agora });
-        transacao.update(procRef, { vigenciaArp: dados.novaFimVigencia, atualizado_em: agora });
+        // Só mexe na vigência da ata quando o termo a prorroga; um termo que só altera preço/quantidade não muda o prazo.
+        if (dados.novaFimVigencia) transacao.update(procRef, { vigenciaArp: dados.novaFimVigencia, atualizado_em: agora });
         return anterior;
       });
       await registrarAuditoria('aditivos_arp', aditivoRef.id, 'CREATE', { ...dados, vigenciaAnterior });

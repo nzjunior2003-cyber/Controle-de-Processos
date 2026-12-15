@@ -89,6 +89,8 @@ export default function RegistroModal({
               processos={processos}
               pcas={pcas}
               portarias={portarias}
+              aditivos={aditivosArp.filter((a) => a.procedimentoId === formData.id)}
+              onAditivo={onAbrirAditivos}
             />
           )}
 
