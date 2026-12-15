@@ -362,7 +362,8 @@ export default function FormAtaGerenciador({ formData, setFormData, onInputChang
             <ul className="mt-2 space-y-1 text-xs text-gray-700">
               {aditivos.map((a) => (
                 <li key={a.id}>
-                  Aditivo {a.numero} ({dataBr(a.data)}): vigência até <strong>{dataBr(a.novaFimVigencia)}</strong>
+                  Aditivo {a.numero} ({dataBr(a.data)}):{' '}
+                  {a.novaFimVigencia ? <>vigência até <strong>{dataBr(a.novaFimVigencia)}</strong></> : 'sem alteração de vigência'}
                 </li>
               ))}
             </ul>

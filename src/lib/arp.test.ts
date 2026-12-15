@@ -147,4 +147,9 @@ describe('vigenciaEfetivaDaArp', () => {
     expect(vigenciaEfetivaDaArp({}, [])).toEqual({ fim: '', prorrogada: false });
     expect(vigenciaEfetivaDaArp({ vigenciaArp: 'sem data' }, [{ novaFimVigencia: '' }]).fim).toBe('');
   });
+
+  it('aditivo que não muda a vigência (só preço/quantidade) não conta como prorrogação', () => {
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: '2027-04-01' }, [{ novaFimVigencia: undefined }])).toEqual({ fim: '2027-04-01', prorrogada: false });
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: '2027-04-01' }, [{ novaFimVigencia: undefined }, { novaFimVigencia: '2028-04-01' }])).toEqual({ fim: '2028-04-01', prorrogada: true });
+  });
 });

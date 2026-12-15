@@ -18,7 +18,7 @@ const CLASSE_INPUT =
 interface Props {
   procedimento: ProcedimentoLicitatorio;
   aditivos: AditivoArp[];
-  onAdicionar: (dados: { numero: string; data: string; novaFimVigencia: string; observacao?: string; linkTermo?: string; arquivoTermoNome?: string }) => Promise<void>;
+  onAdicionar: (dados: { numero: string; data: string; novaFimVigencia?: string; observacao?: string; linkTermo?: string; arquivoTermoNome?: string }) => Promise<void>;
   /** Guarda o PDF do termo num aditivo que já existia e ainda não o tinha. */
   onAnexarTermo: (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => Promise<void>;
   onFechar: () => void;
@@ -85,7 +85,10 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
 
   // Já considerando os aditivos: a nova vigência tem que passar da mais tardia entre a ata e os aditivos.
   const vigenciaAtual = vigenciaEfetivaDaArp(procedimento, aditivos).fim;
-  const invalido = !numero.trim() || !data || !novaFim || (!!vigenciaAtual && novaFim <= vigenciaAtual);
+  // A nova vigência é opcional: um termo que só altera preço ou quantidade não prorroga o prazo. Nesse caso a
+  // observação diz o que ele altera (para o registro não ficar vazio).
+  const vigenciaInvalida = !!novaFim && !!vigenciaAtual && novaFim <= vigenciaAtual;
+  const invalido = !numero.trim() || !data || (!novaFim && !observacao.trim()) || vigenciaInvalida;
 
   const salvar = async () => {
     if (invalido) return;
@@ -95,7 +98,7 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
       await onAdicionar({
         numero: numero.trim(),
         data,
-        novaFimVigencia: novaFim,
+        ...(novaFim ? { novaFimVigencia: novaFim } : {}),
         ...(observacao.trim() ? { observacao: observacao.trim() } : {}),
         ...(termo ? { linkTermo: termo.link, arquivoTermoNome: termo.nome } : {}),
       });
@@ -136,7 +139,9 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
                 <li key={a.id} className="px-3 py-2 text-sm">
                   <div className="flex justify-between">
                     <span className="font-medium text-gray-900">Aditivo nº {a.numero} — {formatarData(a.data)}</span>
-                    <span className="text-gray-600">{a.vigenciaAnterior ? `${formatarData(a.vigenciaAnterior)} → ` : ''}{formatarData(a.novaFimVigencia)}</span>
+                    <span className="text-gray-600">
+                      {a.novaFimVigencia ? `${a.vigenciaAnterior ? `${formatarData(a.vigenciaAnterior)} → ` : ''}${formatarData(a.novaFimVigencia)}` : 'sem alteração de vigência'}
+                    </span>
                   </div>
                   {a.observacao && <p className="text-xs text-gray-500">{a.observacao}</p>}
                   <p className="text-xs text-gray-400">Registrado por {a.registradoPorNome}</p>
@@ -163,7 +168,7 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
         </div>
 
         <div className="border-t border-gray-200 pt-4 space-y-4">
-          <h4 className="text-sm font-semibold text-gray-900">Novo aditivo (prorrogação de vigência)</h4>
+          <h4 className="text-sm font-semibold text-gray-900">Novo aditivo</h4>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700" htmlFor="aditivo-numero">Nº do aditivo</label>
@@ -174,11 +179,16 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
               <input id="aditivo-data" type="date" value={data} onChange={(e) => setData(e.target.value)} className={CLASSE_INPUT} />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700" htmlFor="aditivo-fim">Nova vigência até</label>
+              <label className="block text-sm font-medium text-gray-700" htmlFor="aditivo-fim">Nova vigência até <span className="font-normal text-gray-500">(opcional)</span></label>
               <input id="aditivo-fim" type="date" value={novaFim} onChange={(e) => setNovaFim(e.target.value)} className={CLASSE_INPUT} />
             </div>
           </div>
-          {!!vigenciaAtual && !!novaFim && novaFim <= vigenciaAtual && (
+          {!novaFim && (
+            <p className="text-xs text-gray-500">
+              Se o termo não prorroga o prazo (por exemplo, só altera preço ou quantidade), deixe a vigência em branco e descreva a alteração na observação.
+            </p>
+          )}
+          {vigenciaInvalida && (
             <p className="text-xs text-amber-700">A nova vigência precisa ser depois da atual ({formatarData(vigenciaAtual)}).</p>
           )}
           <div>
@@ -195,7 +205,7 @@ export default function AditivoArpModal({ procedimento, aditivos, onAdicionar, o
             {termo && <span className="ml-3 text-sm text-gray-700">{termo.nome}</span>}
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700" htmlFor="aditivo-obs">Observação</label>
+            <label className="block text-sm font-medium text-gray-700" htmlFor="aditivo-obs">Observação{!novaFim && <span className="font-normal text-gray-500"> (obrigatória quando não há nova vigência)</span>}</label>
             <textarea id="aditivo-obs" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={CLASSE_INPUT} />
           </div>
           {erro && <p className="text-sm text-red-600">{erro}</p>}

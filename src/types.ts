@@ -787,8 +787,8 @@ export interface AditivoArp {
   procedimentoId: string;
   numero: string;
   data: string;
-  /** Novo fim de vigência da ata (AAAA-MM-DD). */
-  novaFimVigencia: string;
+  /** Novo fim de vigência da ata (AAAA-MM-DD). Fica vazio quando o termo não prorroga o prazo (ex.: só altera preço ou quantidade). */
+  novaFimVigencia?: string;
   /** Fim de vigência que a ata tinha antes deste aditivo. */
   vigenciaAnterior?: string;
   observacao?: string;
