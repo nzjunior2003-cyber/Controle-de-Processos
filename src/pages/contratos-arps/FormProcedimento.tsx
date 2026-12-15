@@ -3,6 +3,8 @@ import { ExternalLink, X } from 'lucide-react';
 import type { AditivoArp, PCA, PortariaFiscal, Processo } from '../../types';
 import { ehProcedimentoArp } from '../../lib/arp';
 import SecaoAditivosArp from './SecaoAditivosArp';
+import CamposFornecedorArp from './CamposFornecedorArp';
+import AnexoDocumentoArp from './AnexoDocumentoArp';
 import type { AbaContratos, RegistroFormData } from './abas';
 import { abrirLink } from '../../lib/linksSeguros';
 
@@ -62,6 +64,9 @@ export default function FormProcedimento({
         linkedPca.valor_previsto,
       )
     : '';
+
+  /** Adesões e Partícipes: ARP de outro órgão, com os mesmos dados do Gerenciador (fornecedor, vigência, PDF e aditivos). */
+  const ehAbaArp = abaAtiva === 'adesoes' || abaAtiva === 'participe';
 
   return (
     <>
@@ -143,7 +148,13 @@ export default function FormProcedimento({
                     ? 'Nº do Aviso/Adesão'
                     : 'Nº do Termo de Inexigibilidade'}
             </label>
-            <input type="text" name="documento_referencia" value={formData.documento_referencia || ''} onChange={onInputChange} className={CLASSE_INPUT} />
+            <input
+              type="text"
+              name="documento_referencia"
+              value={formData.documento_referencia || ''}
+              onChange={ehAbaArp ? (e) => setFormData({ ...formData, documento_referencia: e.target.value, numero: e.target.value }) : onInputChange}
+              className={CLASSE_INPUT}
+            />
           </div>
 
           {(abaAtiva === 'adesoes' || abaAtiva === 'participe') && (
@@ -196,12 +207,12 @@ export default function FormProcedimento({
           </div>
 
           <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 pt-4 border-t border-gray-100">
-            <div>
-              <label className="block text-sm font-medium text-gray-700">
-                {abaAtiva === 'adesoes' || abaAtiva === 'participe' ? 'Fornecedor da ARP (CNPJ)' : 'Fornecedor Homologado (CNPJ)'}
-              </label>
-              <input type="text" name="fornecedor" placeholder="Após homologação..." value={formData.fornecedor || ''} onChange={onInputChange} className={CLASSE_INPUT} />
-            </div>
+            {!ehAbaArp && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Fornecedor Homologado (CNPJ)</label>
+                <input type="text" name="fornecedor" placeholder="Após homologação..." value={formData.fornecedor || ''} onChange={onInputChange} className={CLASSE_INPUT} />
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-gray-700">Valor Homologado</label>
               <input type="text" name="valorHomologado" placeholder="R$ Após homologação..." value={formData.valorHomologado || ''} onChange={onInputChange} className={CLASSE_INPUT} />
@@ -209,6 +220,20 @@ export default function FormProcedimento({
           </div>
         </div>
       </div>
+
+      {ehAbaArp && (
+        <>
+          <div className="border-b border-gray-200 pb-5">
+            <h4 className="text-base font-medium text-gray-900 mb-4">Dados do fornecedor</h4>
+            <CamposFornecedorArp formData={formData} onInputChange={onInputChange} prefixo="adesao" />
+          </div>
+          <AnexoDocumentoArp
+            formData={formData}
+            setFormData={setFormData}
+            referencia={String(formData.documento_referencia || formData.numero || formData.pae || '')}
+          />
+        </>
+      )}
 
       {abaAtiva === 'pregoes' && formData.registroPrecos ? (
         <div>

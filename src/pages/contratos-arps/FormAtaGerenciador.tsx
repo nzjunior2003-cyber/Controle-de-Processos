@@ -1,13 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Paperclip, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import type { AditivoArp, Contrato, ProcedimentoLicitatorio, Processo } from '../../types';
 import { saldoDaArp } from '../../lib/arp';
 import { parseCurrencyBR } from '../../lib/csv';
 import { formatarMoeda } from '../../lib/contratos';
-import { uploadArquivoContrato } from '../../lib/driveUploadService';
 import type { RegistroFormData } from './abas';
-import { abrirLink } from '../../lib/linksSeguros';
 import SecaoAditivosArp from './SecaoAditivosArp';
+import CamposFornecedorArp from './CamposFornecedorArp';
+import AnexoDocumentoArp from './AnexoDocumentoArp';
 
 const CLASSE_INPUT =
   'mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm';
@@ -40,10 +40,6 @@ interface Props {
  * unitário e total, vigência, DOE, documento da ARP, aditivos e o saldo financeiro e por item.
  */
 export default function FormAtaGerenciador({ formData, setFormData, onInputChange, processos, contratos, aditivos, onAditivo }: Props) {
-  const entradaArquivo = useRef<HTMLInputElement>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
-
   // Depois de registrar um aditivo, a vigência da ata muda no banco; traz o novo fim para a tela, senão salvar o formulário desfaria a prorrogação.
   const quantidadeAditivos = useRef(aditivos.length);
   useEffect(() => {
@@ -81,24 +77,6 @@ export default function FormAtaGerenciador({ formData, setFormData, onInputChang
       )
     : null;
   const registradoNaTela = itens.length > 0 ? totalDosItens : numeroDoTexto(formData.valorHomologado);
-
-  const anexar = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
-    setEnviando(true);
-    setErroAnexo(null);
-    try {
-      const referencia = String(formData.numero && formData.numero !== 'Aguardando' ? formData.numero : formData.pae || 'sem número').replace(/\//g, '-');
-      const extensao = arquivo.name.includes('.') ? arquivo.name.slice(arquivo.name.lastIndexOf('.')) : '.pdf';
-      const renomeado = new File([arquivo], `ARP_${referencia}${extensao}`, { type: arquivo.type || 'application/pdf' });
-      const link = await uploadArquivoContrato(`ARP ${referencia}`, renomeado);
-      setFormData({ ...formData, linkArp: link, arquivoArpNome: arquivo.name });
-    } catch (erro) {
-      setErroAnexo(erro instanceof Error ? erro.message : 'Não foi possível anexar o arquivo.');
-    } finally {
-      setEnviando(false);
-      if (entradaArquivo.current) entradaArquivo.current.value = '';
-    }
-  };
 
   return (
     <>
@@ -163,24 +141,7 @@ export default function FormAtaGerenciador({ formData, setFormData, onInputChang
 
       <div className="border-b border-gray-200 pb-5">
         <h4 className="text-base font-medium text-gray-900 mb-4">Dados do fornecedor</h4>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className={CLASSE_ROTULO} htmlFor="ata-forn-nome">Razão social</label>
-            <input id="ata-forn-nome" type="text" name="fornecedorNome" value={formData.fornecedorNome || ''} onChange={onInputChange} className={CLASSE_INPUT} />
-          </div>
-          <div>
-            <label className={CLASSE_ROTULO} htmlFor="ata-forn-cnpj">CNPJ</label>
-            <input id="ata-forn-cnpj" type="text" name="fornecedor" value={formData.fornecedor || ''} onChange={onInputChange} className={CLASSE_INPUT} placeholder="00.000.000/0000-00" />
-          </div>
-          <div>
-            <label className={CLASSE_ROTULO} htmlFor="ata-forn-email">E-mail</label>
-            <input id="ata-forn-email" type="email" name="fornecedorEmail" value={formData.fornecedorEmail || ''} onChange={onInputChange} className={CLASSE_INPUT} />
-          </div>
-          <div>
-            <label className={CLASSE_ROTULO} htmlFor="ata-forn-tel">Telefone</label>
-            <input id="ata-forn-tel" type="text" name="fornecedorTelefone" value={formData.fornecedorTelefone || ''} onChange={onInputChange} className={CLASSE_INPUT} />
-          </div>
-        </div>
+        <CamposFornecedorArp formData={formData} onInputChange={onInputChange} prefixo="ata" />
       </div>
 
       <div className="border-b border-gray-200 pb-5">
@@ -315,29 +276,11 @@ export default function FormAtaGerenciador({ formData, setFormData, onInputChang
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <h4 className="text-base font-medium text-gray-900 mb-2">Documento da ARP</h4>
-          <input ref={entradaArquivo} type="file" accept=".pdf,.doc,.docx,image/*" className="hidden" onChange={(e) => anexar(e.target.files?.[0])} />
-          <button
-            type="button"
-            onClick={() => entradaArquivo.current?.click()}
-            disabled={enviando}
-            className="inline-flex items-center px-3 py-2 text-sm font-medium rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
-            <Paperclip className="h-4 w-4 mr-2" />
-            {enviando ? 'Enviando...' : formData.linkArp ? 'Trocar o arquivo da ARP' : 'Anexar ARP'}
-          </button>
-          {formData.linkArp && (
-            <p className="mt-2 text-sm">
-              <a href="#" onClick={(e) => { e.preventDefault(); void abrirLink(formData.linkArp); }} className="inline-flex items-center text-red-700 hover:underline">
-                <ExternalLink className="h-4 w-4 mr-1" />
-                {formData.arquivoArpNome || 'Abrir a ARP anexada'}
-              </a>
-            </p>
-          )}
-          {erroAnexo && <p className="mt-2 text-sm text-red-700" role="alert">{erroAnexo}</p>}
-          <p className="mt-1 text-xs text-gray-500">O arquivo vai para o Drive institucional ao anexar; salve a ata para guardar o vínculo.</p>
-        </div>
+        <AnexoDocumentoArp
+          formData={formData}
+          setFormData={setFormData}
+          referencia={String(formData.numero && formData.numero !== 'Aguardando' ? formData.numero : formData.pae || '')}
+        />
 
         <SecaoAditivosArp idSalvo={idSalvo} aditivos={aditivos} onAditivo={onAditivo} />
       </div>
