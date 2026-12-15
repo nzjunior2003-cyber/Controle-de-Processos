@@ -27,7 +27,7 @@ const DATA_ISO = /^\d{4}-\d{2}-\d{2}/;
  * Fim da vigência da ata já considerando os aditivos: o mais tardio entre a vigência gravada na ata e
  * a "nova vigência" de cada aditivo (quando um aditivo foi registrado, a ata já é atualizada, mas isso
  * garante o valor certo mesmo se algum dos dois estiver defasado). `prorrogada` diz se algum aditivo
- * estica o prazo além do original (o primeiro, sem aditivos).
+ * muda a vigência (um termo que só altera preço ou quantidade não conta).
  */
 export function vigenciaEfetivaDaArp(
   ata: Pick<ProcedimentoLicitatorio, 'vigenciaArp'>,
@@ -38,7 +38,7 @@ export function vigenciaEfetivaDaArp(
     .map((v) => v.slice(0, 10))
     .sort();
   const fim = candidatas.length > 0 ? candidatas[candidatas.length - 1] : '';
-  return { fim, prorrogada: aditivos.length > 0 };
+  return { fim, prorrogada: aditivos.some((a) => !!a.novaFimVigencia) };
 }
 
 /** Valor registrado na ata: o valor homologado informado; sem ele, a soma de quantidade × valor dos itens. */
