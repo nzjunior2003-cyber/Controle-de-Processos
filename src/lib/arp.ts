@@ -4,7 +4,7 @@
  * pra compras futuras.
  */
 import { parseCurrencyBR } from './csv';
-import type { ArpUtilizada, Contrato, ItemUtilizadoArp, ProcedimentoLicitatorio, Processo } from '../types';
+import type { AditivoArp, ArpUtilizada, Contrato, ItemUtilizadoArp, ProcedimentoLicitatorio, Processo } from '../types';
 import { chavesPae } from './ordemProcesso';
 
 /** Procedimento que é uma ata de registro de preços (adesão, partícipe, gerenciador ou SRP). */
@@ -19,6 +19,26 @@ export function ehProcedimentoArp(proc: Pick<ProcedimentoLicitatorio, 'modalidad
     modalidade.includes('gerenciador') ||
     modalidade.includes('registro de pre')
   );
+}
+
+const DATA_ISO = /^\d{4}-\d{2}-\d{2}/;
+
+/**
+ * Fim da vigência da ata já considerando os aditivos: o mais tardio entre a vigência gravada na ata e
+ * a "nova vigência" de cada aditivo (quando um aditivo foi registrado, a ata já é atualizada, mas isso
+ * garante o valor certo mesmo se algum dos dois estiver defasado). `prorrogada` diz se algum aditivo
+ * estica o prazo além do original (o primeiro, sem aditivos).
+ */
+export function vigenciaEfetivaDaArp(
+  ata: Pick<ProcedimentoLicitatorio, 'vigenciaArp'>,
+  aditivos: Pick<AditivoArp, 'novaFimVigencia'>[] = [],
+): { fim: string; prorrogada: boolean } {
+  const candidatas = [ata.vigenciaArp, ...aditivos.map((a) => a.novaFimVigencia)]
+    .filter((v): v is string => typeof v === 'string' && DATA_ISO.test(v))
+    .map((v) => v.slice(0, 10))
+    .sort();
+  const fim = candidatas.length > 0 ? candidatas[candidatas.length - 1] : '';
+  return { fim, prorrogada: aditivos.length > 0 };
 }
 
 /** Valor registrado na ata: o valor homologado informado; sem ele, a soma de quantidade × valor dos itens. */
