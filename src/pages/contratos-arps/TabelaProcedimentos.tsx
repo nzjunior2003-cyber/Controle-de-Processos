@@ -91,7 +91,14 @@ export default function TabelaProcedimentos({
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     <div><span className="font-medium">Publicação:</span> {formatarData(item.dataPublicacao)}</div>
-                    <div className="mt-1"><span className="font-medium">Abertura:</span> {formatarData(item.previsaoAbertura)}</div>
+                    {ehArp ? (
+                      <div className="mt-1">
+                        <span className="font-medium">Vigência:</span> {vigencia?.fim ? formatarData(vigencia.fim) : 'não informada'}
+                        {vigencia?.fim && vigencia.prorrogada && <span className="ml-1 text-xs text-gray-400">(com aditivo)</span>}
+                      </div>
+                    ) : (
+                      <div className="mt-1"><span className="font-medium">Abertura:</span> {formatarData(item.previsaoAbertura)}</div>
+                    )}
                   </td>
                 </tr>
                 {isExpanded && (

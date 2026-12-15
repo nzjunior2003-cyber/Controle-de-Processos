@@ -60,13 +60,13 @@ describe('TabelaProcedimentos — detalhes da ata', () => {
 
   it('sem aditivo: mostra o fim da vigência da ata, sem aviso de aditivo', () => {
     abrir();
-    expect(screen.getByText('06/04/2026')).toBeTruthy();
+    expect(screen.getAllByText('06/04/2026').length).toBeGreaterThan(0);
     expect(screen.queryByText('já com aditivo')).toBeNull();
   });
 
   it('com aditivo: mostra o fim da vigência já prorrogada', () => {
     abrir([aditivo()]);
-    expect(screen.getByText('06/04/2027')).toBeTruthy();
+    expect(screen.getAllByText('06/04/2027').length).toBeGreaterThan(0);
     expect(screen.queryByText('06/04/2026')).toBeNull();
     expect(screen.getByText('já com aditivo')).toBeTruthy();
   });
@@ -91,5 +91,42 @@ describe('TabelaProcedimentos — detalhes da ata', () => {
     abrir([], { ...ata, fornecedor: undefined, fornecedorNome: undefined, fornecedorEmail: undefined, fornecedorTelefone: undefined });
     expect(screen.queryByText('CNPJ')).toBeNull();
     expect(screen.queryByText('Contato')).toBeNull();
+  });
+
+  it('no cronograma da linha, a ata mostra a vigência (com aditivo) no lugar da abertura', () => {
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos dados={[ata]} getPcaTitleByProcesso={() => null} podeEditar={false} onEditar={() => {}} aditivosArp={[aditivo()]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Vigência:')).toBeTruthy();
+    expect(screen.getByText('06/04/2027')).toBeTruthy();
+    expect(screen.getByText('(com aditivo)')).toBeTruthy();
+    expect(screen.queryByText('Abertura:')).toBeNull();
+  });
+
+  it('ata sem vigência informada diz "não informada"', () => {
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos dados={[{ ...ata, vigenciaArp: undefined }]} getPcaTitleByProcesso={() => null} podeEditar={false} onEditar={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('não informada')).toBeTruthy();
+  });
+
+  it('procedimento que não é ata continua mostrando a abertura', () => {
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos
+          dados={[{ ...ata, id: 'p9', modalidade: 'Pregão Eletrônico', registroPrecos: false, previsaoAbertura: '2026-08-10' }]}
+          getPcaTitleByProcesso={() => null}
+          podeEditar={false}
+          onEditar={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Abertura:')).toBeTruthy();
+    expect(screen.getByText('10/08/2026')).toBeTruthy();
+    expect(screen.queryByText('Vigência:')).toBeNull();
   });
 });
