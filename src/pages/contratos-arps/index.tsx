@@ -61,6 +61,7 @@ export default function ContratosArps() {
     updatePortaria,
     aditivosArp,
     addAditivoArp,
+    anexarTermoAditivoArp,
     apostilamentos,
     addApostilamento,
   } = useApp();
@@ -439,6 +440,7 @@ export default function ContratosArps() {
               contratos={contratos}
               processos={processos}
               onAditivos={(proc) => setProcedimentoAditivosId(proc.id)}
+              aditivosArp={aditivosArp}
             />
           )}
 
@@ -490,6 +492,7 @@ export default function ContratosArps() {
               registradoPorNome: usuarioAtual?.nome ?? '',
             })
           }
+          onAnexarTermo={anexarTermoAditivoArp}
           onFechar={() => setProcedimentoAditivosId(null)}
         />
       )}

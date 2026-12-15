@@ -792,6 +792,9 @@ export interface AditivoArp {
   /** Fim de vigência que a ata tinha antes deste aditivo. */
   vigenciaAnterior?: string;
   observacao?: string;
+  /** Termo aditivo em PDF (link no Drive institucional) e o nome do arquivo. */
+  linkTermo?: string;
+  arquivoTermoNome?: string;
   registradoPorId: string;
   registradoPorNome: string;
   criado_em?: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArpUtilizada } from '../types';
-import { ehProcedimentoArp, itensDaArp, saldoDaArp, valorRegistradoDaArp, valorUtilizadoNaArp } from './arp';
+import { ehProcedimentoArp, itensDaArp, saldoDaArp, valorRegistradoDaArp, valorUtilizadoNaArp, vigenciaEfetivaDaArp } from './arp';
 
 describe('ehProcedimentoArp', () => {
   it('reconhece adesão, partícipe, gerenciador e registro de preços', () => {
@@ -125,5 +125,26 @@ describe('processos que utilizam a ata (rito Gerenciador)', () => {
     expect(itensDaArp({ itens: [{ descricao: ' ', quantidade: '1', valorHomologado: '' }, { descricao: 'A', quantidade: '2,5', valorHomologado: 'R$ 4,00' }] })).toEqual([
       { idx: 1, descricao: 'A', quantidade: 2.5, valorUnitario: 4 },
     ]);
+  });
+});
+
+describe('vigenciaEfetivaDaArp', () => {
+  it('sem aditivos: vale a vigência gravada na ata', () => {
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: '2026-06-30' }, [])).toEqual({ fim: '2026-06-30', prorrogada: false });
+  });
+
+  it('com aditivos: vale a mais tardia, e marca como prorrogada', () => {
+    const r = vigenciaEfetivaDaArp({ vigenciaArp: '2026-06-30' }, [{ novaFimVigencia: '2026-12-31' }, { novaFimVigencia: '2027-06-30' }]);
+    expect(r).toEqual({ fim: '2027-06-30', prorrogada: true });
+  });
+
+  it('se a ata ainda não foi atualizada, o aditivo vale mesmo assim; se a ata é mais nova, ela vale', () => {
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: '2026-06-30' }, [{ novaFimVigencia: '2026-12-31' }]).fim).toBe('2026-12-31');
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: '2027-12-31' }, [{ novaFimVigencia: '2026-12-31' }]).fim).toBe('2027-12-31');
+  });
+
+  it('ignora datas vazias ou inválidas', () => {
+    expect(vigenciaEfetivaDaArp({}, [])).toEqual({ fim: '', prorrogada: false });
+    expect(vigenciaEfetivaDaArp({ vigenciaArp: 'sem data' }, [{ novaFimVigencia: '' }]).fim).toBe('');
   });
 });

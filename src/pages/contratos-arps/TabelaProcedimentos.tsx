@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileText, ShieldCheck } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
-import type { Contrato, ProcedimentoLicitatorio, Processo } from '../../types';
+import type { AditivoArp, Contrato, ProcedimentoLicitatorio, Processo } from '../../types';
 import { formatarMoeda } from '../../lib/contratos';
-import { ehProcedimentoArp, saldoDaArp } from '../../lib/arp';
+import { ehProcedimentoArp, saldoDaArp, vigenciaEfetivaDaArp } from '../../lib/arp';
+import { abrirLink } from '../../lib/linksSeguros';
 
 const formatarData = (valor?: string) => {
   if (!valor || valor === '-') return '-';
-  const data = new Date(valor);
+  const data = new Date(valor.length === 10 ? `${valor}T12:00:00` : valor);
   return Number.isNaN(data.getTime()) ? '-' : format(data, 'dd/MM/yyyy');
 };
 
@@ -24,6 +25,8 @@ interface Props {
   processos?: Processo[];
   /** Abre os aditivos (prorrogação) da ata — só para registros já gravados, não os automáticos. */
   onAditivos?: (item: ProcedimentoLicitatorio) => void;
+  /** Aditivos de ata: dão a vigência já prorrogada e os PDFs dos termos. */
+  aditivosArp?: AditivoArp[];
 }
 
 export default function TabelaProcedimentos({
@@ -34,6 +37,7 @@ export default function TabelaProcedimentos({
   contratos = [],
   processos = [],
   onAditivos,
+  aditivosArp = [],
 }: Props) {
   const [expandido, setExpandido] = useState<string | null>(null);
 
@@ -52,6 +56,10 @@ export default function TabelaProcedimentos({
           {dados.map((item) => {
             const pcaIdCode = getPcaTitleByProcesso(item.pae);
             const isExpanded = expandido === item.id;
+            const ehArp = ehProcedimentoArp(item);
+            const aditivosDaAta = aditivosArp.filter((a) => a.procedimentoId === item.id);
+            const vigencia = ehArp ? vigenciaEfetivaDaArp(item, aditivosDaAta) : null;
+            const termos = aditivosDaAta.filter((a) => !!a.linkTermo).sort((a, b) => a.data.localeCompare(b.data));
             return (
               <React.Fragment key={item.id}>
                 <tr className={`hover:bg-gray-50 ${isExpanded ? 'bg-red-50/20' : ''}`}>
@@ -95,7 +103,7 @@ export default function TabelaProcedimentos({
                             <span className="font-semibold text-gray-900 block mb-1">Detalhes do Procedimento</span>
                             <div className="text-sm text-gray-700">{item.objeto}</div>
                           </div>
-                          <div className="flex gap-4 text-sm">
+                          <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
                             <div>
                               <span className="font-medium text-gray-500 block">Modalidade</span>
                               <span className="text-gray-900">{item.modalidade}</span>
@@ -114,13 +122,60 @@ export default function TabelaProcedimentos({
                                 <span className="text-gray-900">{item.orgaoGerenciador}</span>
                               </div>
                             )}
-                            {item.fornecedor && (
+                            {vigencia && vigencia.fim && (
                               <div>
-                                <span className="font-medium text-gray-500 block">Fornecedor</span>
-                                <span className="text-gray-900">{item.fornecedor}</span>
+                                <span className="font-medium text-gray-500 block">Vigência até</span>
+                                <span className="text-gray-900">{formatarData(vigencia.fim)}</span>
+                                {vigencia.prorrogada && <span className="block text-xs text-gray-500">já com aditivo</span>}
                               </div>
                             )}
                           </div>
+                          {(item.fornecedor || item.fornecedorNome || item.fornecedorEmail || item.fornecedorTelefone) && (
+                            <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm">
+                              {item.fornecedor && (
+                                <div>
+                                  <span className="font-medium text-gray-500 block">CNPJ</span>
+                                  <span className="text-gray-900">{item.fornecedor}</span>
+                                </div>
+                              )}
+                              {item.fornecedorNome && (
+                                <div>
+                                  <span className="font-medium text-gray-500 block">Fornecedor</span>
+                                  <span className="text-gray-900">{item.fornecedorNome}</span>
+                                </div>
+                              )}
+                              {(item.fornecedorEmail || item.fornecedorTelefone) && (
+                                <div>
+                                  <span className="font-medium text-gray-500 block">Contato</span>
+                                  {item.fornecedorEmail && <span className="text-gray-900 block">{item.fornecedorEmail}</span>}
+                                  {item.fornecedorTelefone && <span className="text-gray-900 block">{item.fornecedorTelefone}</span>}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {(item.linkArp || termos.length > 0) && (
+                            <div className="flex flex-wrap gap-2">
+                              {item.linkArp && (
+                                <button
+                                  type="button"
+                                  onClick={() => void abrirLink(item.linkArp)}
+                                  className="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                >
+                                  <FileText className="h-4 w-4 mr-1.5 text-red-700" />ARP (PDF)
+                                </button>
+                              )}
+                              {termos.map((a) => (
+                                <button
+                                  key={a.id}
+                                  type="button"
+                                  onClick={() => void abrirLink(a.linkTermo)}
+                                  className="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                >
+                                  <FileText className="h-4 w-4 mr-1.5 text-red-700" />Termo aditivo nº {a.numero} (PDF)
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                         <div className="flex flex-col gap-2 items-stretch">
                           {podeEditar && (
