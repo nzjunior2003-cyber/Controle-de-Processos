@@ -439,7 +439,6 @@ export default function ContratosArps() {
               onEditar={abrirEdicao}
               contratos={contratos}
               processos={processos}
-              onAditivos={(proc) => setProcedimentoAditivosId(proc.id)}
               aditivosArp={aditivosArp}
             />
           )}
