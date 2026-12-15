@@ -44,6 +44,7 @@ export default function GestaoContratos() {
     addOcorrencia,
     aditivos,
     addAditivo,
+    anexarTermoAditivo,
     procedimentos,
   } = useApp();
   const navigate = useNavigate();
@@ -764,6 +765,7 @@ export default function GestaoContratos() {
               await pushSaldoNaPlanilha(contratoModalAtivo, atualizacao);
             }
           }}
+          onAnexarTermo={anexarTermoAditivo}
           onFechar={() => setContratoSelecionado(null)}
         />
       )}

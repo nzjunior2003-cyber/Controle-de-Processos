@@ -1,6 +1,7 @@
 import { competenciaDoPagamento, descreverAndamento, statusDoPagamento, totalPagoDoContrato, valorDoPagamento } from '../../lib/financeiro';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import AcoesContrato from '../../components/contratos/AcoesContrato';
 import PaesAcessoriosCard from '../../components/PaesAcessoriosCard';
 import { ArrowLeft, FileText, PlusCircle, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -1311,6 +1312,10 @@ export default function ContratoForm() {
           </div>
         </form>
       </div>
+
+      {emEdicao && contrato && (usuarioAtual?.perfil === 'master' || usuarioAtual?.perfil === 'contratos') && (
+        <AcoesContrato contrato={contrato} />
+      )}
 
       {emEdicao && contrato && (
         <PaesAcessoriosCard

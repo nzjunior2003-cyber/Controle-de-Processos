@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, FileText, PlusCircle, Trash2, Upload, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, ExternalLink, FileText, Paperclip, PlusCircle, Trash2, Upload, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { useApp } from '../../context/AppContext';
 import { situacaoDaNf, valorAPagarDoContrato } from '../../lib/financeiro';
@@ -85,7 +85,11 @@ interface Props {
     novaFimVigencia?: string;
     itensAcrescidos?: ConsumoItemExecucao[];
     observacao?: string;
+    linkTermo?: string;
+    arquivoTermoNome?: string;
   }) => void | Promise<void>;
+  /** Guarda o PDF do termo num aditivo que já existia e ainda não o tinha. */
+  onAnexarTermo?: (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => Promise<void>;
   /** Exibe a aba de ocorrências. */
   comOcorrencias?: boolean;
   /** Exibe a aba de aditivos (apenas Gestão/Master/Contratos). */
@@ -113,6 +117,7 @@ export default function ExecucaoModal({
   onAddExecucao,
   onAddOcorrencia,
   onAddAditivo,
+  onAnexarTermo,
   comOcorrencias = false,
   comAditivos = false,
   somenteAditivos = false,
@@ -134,6 +139,49 @@ export default function ExecucaoModal({
   const [linhasItensAditivo, setLinhasItensAditivo] = useState<LinhaItemConsumido[]>([]);
   const [salvandoAditivo, setSalvandoAditivo] = useState(false);
   const [erroAditivo, setErroAditivo] = useState<string | null>(null);
+  // PDF do termo do novo aditivo (já enviado ao Drive; o vínculo só é gravado ao registrar o aditivo).
+  const [termoNovo, setTermoNovo] = useState<{ link: string; nome: string } | null>(null);
+  const [enviandoTermo, setEnviandoTermo] = useState(false);
+  const [anexandoId, setAnexandoId] = useState<string | null>(null);
+  const entradaTermoNovo = useRef<HTMLInputElement>(null);
+  const entradaTermoExistente = useRef<HTMLInputElement>(null);
+  const aditivoDoAnexo = useRef<Aditivo | null>(null);
+
+  const enviarTermo = async (arquivo: File, numeroDoAditivo: string) => {
+    const referencia = `${contrato.numero || contrato.pae}_aditivo_${numeroDoAditivo}`.replace(/[\\/]/g, '-');
+    const extensao = arquivo.name.includes('.') ? arquivo.name.slice(arquivo.name.lastIndexOf('.')) : '.pdf';
+    const renomeado = new File([arquivo], `TermoAditivo_${referencia}${extensao}`, { type: arquivo.type || 'application/pdf' });
+    return uploadArquivoContrato(`Contrato ${(contrato.numero || contrato.pae).replace(/[\\/]/g, '-')}`, renomeado);
+  };
+  const anexarAoNovoAditivo = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    setEnviandoTermo(true);
+    setErroAditivo(null);
+    try {
+      setTermoNovo({ link: await enviarTermo(arquivo, novoAditivo.numero.trim() || 'novo'), nome: arquivo.name });
+    } catch (erro) {
+      setErroAditivo(erro instanceof Error ? erro.message : 'Não foi possível anexar o termo.');
+    } finally {
+      setEnviandoTermo(false);
+      if (entradaTermoNovo.current) entradaTermoNovo.current.value = '';
+    }
+  };
+  const anexarAoAditivoExistente = async (arquivo: File | undefined) => {
+    const aditivo = aditivoDoAnexo.current;
+    if (!arquivo || !aditivo || !onAnexarTermo) return;
+    setAnexandoId(aditivo.id);
+    setErroAditivo(null);
+    try {
+      const link = await enviarTermo(arquivo, aditivo.numero);
+      await onAnexarTermo(aditivo.id, { linkTermo: link, arquivoTermoNome: arquivo.name });
+    } catch (erro) {
+      setErroAditivo(erro instanceof Error ? erro.message : 'Não foi possível anexar o termo.');
+    } finally {
+      setAnexandoId(null);
+      aditivoDoAnexo.current = null;
+      if (entradaTermoExistente.current) entradaTermoExistente.current.value = '';
+    }
+  };
   const [isUploading, setIsUploading] = useState(false);
   const [linhasItens, setLinhasItens] = useState<LinhaItemConsumido[]>([]);
 
@@ -281,9 +329,11 @@ export default function ExecucaoModal({
             }
           : {}),
         observacao: novoAditivo.observacao || '',
+        ...(termoNovo ? { linkTermo: termoNovo.link, arquivoTermoNome: termoNovo.nome } : {}),
       });
       setNovoAditivo(ADITIVO_VAZIO);
       setLinhasItensAditivo([]);
+      setTermoNovo(null);
     } catch (erro) {
       setErroAditivo(
         erro instanceof Error ? erro.message : 'Erro ao registrar o aditivo. Tente novamente.',
@@ -956,6 +1006,19 @@ export default function ExecucaoModal({
                       className={CLASSE_INPUT}
                     />
                   </div>
+                  <div>
+                    <input ref={entradaTermoNovo} type="file" accept=".pdf,.doc,.docx,image/*" className="hidden" onChange={(e) => anexarAoNovoAditivo(e.target.files?.[0])} />
+                    <button
+                      type="button"
+                      onClick={() => entradaTermoNovo.current?.click()}
+                      disabled={enviandoTermo}
+                      className="inline-flex items-center px-3 py-2 text-sm font-medium rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      <Paperclip className="h-4 w-4 mr-2" />
+                      {enviandoTermo ? 'Enviando...' : termoNovo ? 'Trocar o termo aditivo (PDF)' : 'Anexar o termo aditivo (PDF)'}
+                    </button>
+                    {termoNovo && <p className="mt-1 text-xs text-gray-600 break-all">{termoNovo.nome}</p>}
+                  </div>
                   <button
                     type="button"
                     onClick={handleAddAditivo}
@@ -972,6 +1035,7 @@ export default function ExecucaoModal({
                 <h4 className="text-base font-medium text-gray-900 mb-4 border-b border-gray-200 pb-2">
                   Histórico de Aditivos
                 </h4>
+                <input ref={entradaTermoExistente} type="file" accept=".pdf,.doc,.docx,image/*" className="hidden" onChange={(e) => anexarAoAditivoExistente(e.target.files?.[0])} />
                 <div className="relative pl-4 border-l-2 border-gray-200 space-y-6">
                   {aditivos
                     .filter((a) => a.contratoId === contrato.id)
@@ -1023,6 +1087,31 @@ export default function ExecucaoModal({
                           )}
                           {aditivo.observacao && (
                             <p className="text-xs text-gray-500 mt-1">{aditivo.observacao}</p>
+                          )}
+                          {aditivo.linkTermo ? (
+                            <button
+                              type="button"
+                              onClick={() => void abrirLink(aditivo.linkTermo)}
+                              className="mt-2 inline-flex items-center text-xs text-red-700 hover:underline"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                              Termo aditivo (PDF)
+                            </button>
+                          ) : (
+                            onAnexarTermo && (
+                              <button
+                                type="button"
+                                disabled={anexandoId === aditivo.id}
+                                onClick={() => {
+                                  aditivoDoAnexo.current = aditivo;
+                                  entradaTermoExistente.current?.click();
+                                }}
+                                className="mt-2 inline-flex items-center text-xs font-medium text-gray-700 border border-gray-300 rounded px-2 py-1 hover:bg-gray-50 disabled:opacity-50"
+                              >
+                                <Paperclip className="h-3.5 w-3.5 mr-1" />
+                                {anexandoId === aditivo.id ? 'Enviando...' : 'Anexar o termo aditivo (PDF)'}
+                              </button>
+                            )
                           )}
                         </div>
                       </div>

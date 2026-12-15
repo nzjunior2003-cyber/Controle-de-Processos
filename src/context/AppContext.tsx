@@ -168,6 +168,8 @@ interface AppContextData {
   addAditivoArp: (dados: Omit<AditivoArp, 'id' | 'criado_em' | 'vigenciaAnterior'>) => Promise<void>;
   /** Guarda o PDF do termo aditivo (já enviado ao Drive) num aditivo de ARP que ainda não o tinha. */
   anexarTermoAditivoArp: (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => Promise<void>;
+  /** Guarda o PDF do termo num aditivo de contrato (master, contratos ou gestão). */
+  anexarTermoAditivo: (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => Promise<void>;
   apostilamentos: Apostilamento[];
   /** Registra um apostilamento e aplica ao contrato a fonte/dotação novas (quando for o caso). */
   addApostilamento: (dados: Omit<Apostilamento, 'id' | 'criado_em' | 'fonteAnterior' | 'dotacoesAnteriores'>) => Promise<void>;
@@ -1860,6 +1862,21 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [usuarioAtual, aditivosArp, registrarAuditoria],
   );
 
+  const anexarTermoAditivo = useCallback(
+    async (id: string, arquivo: { linkTermo: string; arquivoTermoNome: string }) => {
+      const perfil = usuarioAtual?.perfil;
+      if (perfil !== 'master' && perfil !== 'contratos' && perfil !== 'gestao') {
+        throw new Error('Você não tem permissão para anexar o termo aditivo.');
+      }
+      const anterior = aditivos.find((a) => a.id === id);
+      if (!anterior) throw new Error('Aditivo não encontrado.');
+      const db = requireDb();
+      await updateDoc(doc(db, 'aditivos', id), { ...arquivo });
+      await registrarAuditoria('aditivos', id, 'UPDATE', { ...arquivo }, anterior);
+    },
+    [usuarioAtual, aditivos, registrarAuditoria],
+  );
+
   const addApostilamento = useCallback(
     async (dados: Omit<Apostilamento, 'id' | 'criado_em' | 'fonteAnterior' | 'dotacoesAnteriores'>) => {
       const perfil = usuarioAtual?.perfil;
@@ -2541,6 +2558,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       aditivosArp,
       addAditivoArp,
       anexarTermoAditivoArp,
+      anexarTermoAditivo,
       apostilamentos,
       addApostilamento,
       notificacoes,
@@ -2634,6 +2652,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       aditivosArp,
       addAditivoArp,
       anexarTermoAditivoArp,
+      anexarTermoAditivo,
       apostilamentos,
       addApostilamento,
       notificacoes,
