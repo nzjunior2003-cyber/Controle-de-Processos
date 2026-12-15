@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Paperclip, PlusCircle, X } from 'lucide-react';
-import { format } from 'date-fns';
+import { ExternalLink, Paperclip, X } from 'lucide-react';
 import type { AditivoArp, Contrato, ProcedimentoLicitatorio, Processo } from '../../types';
 import { saldoDaArp } from '../../lib/arp';
 import { parseCurrencyBR } from '../../lib/csv';
@@ -8,18 +7,13 @@ import { formatarMoeda } from '../../lib/contratos';
 import { uploadArquivoContrato } from '../../lib/driveUploadService';
 import type { RegistroFormData } from './abas';
 import { abrirLink } from '../../lib/linksSeguros';
+import SecaoAditivosArp from './SecaoAditivosArp';
 
 const CLASSE_INPUT =
   'mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm';
 const CLASSE_INPUT_PEQUENO =
   'block w-full border border-gray-300 rounded-md shadow-sm py-1.5 px-2 text-sm focus:outline-none focus:ring-red-500 focus:border-red-500';
 const CLASSE_ROTULO = 'block text-sm font-medium text-gray-700';
-
-const dataBr = (valor?: string) => {
-  if (!valor) return '-';
-  const data = new Date(valor.length === 10 ? `${valor}T12:00:00` : valor);
-  return Number.isNaN(data.getTime()) ? '-' : format(data, 'dd/MM/yyyy');
-};
 
 const numeroDoTexto = (texto: unknown) => {
   const valor = parseCurrencyBR(texto);
@@ -345,30 +339,7 @@ export default function FormAtaGerenciador({ formData, setFormData, onInputChang
           <p className="mt-1 text-xs text-gray-500">O arquivo vai para o Drive institucional ao anexar; salve a ata para guardar o vínculo.</p>
         </div>
 
-        <div>
-          <h4 className="text-base font-medium text-gray-900 mb-2">Aditivos da ARP</h4>
-          <button
-            type="button"
-            onClick={() => idSalvo && onAditivo(idSalvo)}
-            disabled={!idSalvo}
-            title={idSalvo ? 'Registrar um aditivo (prorrogação da vigência)' : 'Salve a ata primeiro para registrar aditivos'}
-            className="inline-flex items-center px-3 py-2 text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-          >
-            <PlusCircle className="h-4 w-4 mr-2" />
-            Adicionar aditivo da ARP
-          </button>
-          {!idSalvo && <p className="mt-1 text-xs text-gray-500">Disponível depois que a ata for salva.</p>}
-          {aditivos.length > 0 && (
-            <ul className="mt-2 space-y-1 text-xs text-gray-700">
-              {aditivos.map((a) => (
-                <li key={a.id}>
-                  Aditivo {a.numero} ({dataBr(a.data)}):{' '}
-                  {a.novaFimVigencia ? <>vigência até <strong>{dataBr(a.novaFimVigencia)}</strong></> : 'sem alteração de vigência'}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <SecaoAditivosArp idSalvo={idSalvo} aditivos={aditivos} onAditivo={onAditivo} />
       </div>
     </>
   );

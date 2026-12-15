@@ -1,6 +1,8 @@
 import React from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import type { PCA, PortariaFiscal, Processo } from '../../types';
+import type { AditivoArp, PCA, PortariaFiscal, Processo } from '../../types';
+import { ehProcedimentoArp } from '../../lib/arp';
+import SecaoAditivosArp from './SecaoAditivosArp';
 import type { AbaContratos, RegistroFormData } from './abas';
 import { abrirLink } from '../../lib/linksSeguros';
 
@@ -21,6 +23,10 @@ interface Props {
   processos: Processo[];
   pcas: PCA[];
   portarias: PortariaFiscal[];
+  /** Aditivos já registrados desta ata (só existem depois de salva). */
+  aditivos: AditivoArp[];
+  /** Abre o registro de aditivos da ata (precisa estar salva). */
+  onAditivo: (procedimentoId: string) => void;
 }
 
 /** Formulário de pregões, inexigibilidades, dispensas, adesões e partícipes. */
@@ -32,6 +38,8 @@ export default function FormProcedimento({
   processos,
   pcas,
   portarias,
+  aditivos,
+  onAditivo,
 }: Props) {
   const atualizarInstrumentos = (indice: number, campo: string, valor: string) => {
     const instrumentos = [...(formData.instrumentosDerivados || [])];
@@ -617,6 +625,16 @@ export default function FormProcedimento({
               <p className="text-sm text-gray-500 uppercase tracking-wider font-medium mb-1">Valor Total</p>
               <p className="text-2xl font-bold text-gray-900">{formatarTotalItens(formData.itens)}</p>
             </div>
+          </div>
+        )}
+
+        {ehProcedimentoArp({ modalidade: formData.modalidade, registroPrecos: formData.registroPrecos }) && (
+          <div className="mt-6 border-t border-gray-200 pt-4">
+            <SecaoAditivosArp
+              idSalvo={typeof formData.id === 'string' && !formData.id.startsWith('auto-') ? formData.id : null}
+              aditivos={aditivos}
+              onAditivo={onAditivo}
+            />
           </div>
         )}
       </div>
