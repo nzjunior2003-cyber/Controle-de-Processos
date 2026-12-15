@@ -120,4 +120,36 @@ describe('TabelaProcedimentos — detalhes da ata', () => {
     expect(screen.queryByText('Editar Procedimento')).toBeNull();
     expect(screen.queryByText('Aditivos')).toBeNull();
   });
+
+  it('a etiqueta da ata mostra a situação pela vigência, e não mais "Pendente"', () => {
+    const emDias = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    abrir([], { ...ata, vigenciaArp: emDias(45) });
+    expect(screen.getByText('Vence em 45 dias')).toBeTruthy();
+    expect(screen.queryByText('Pendente')).toBeNull();
+    cleanup();
+    abrir([], { ...ata, vigenciaArp: emDias(400) });
+    expect(screen.getByText('Vigente')).toBeTruthy();
+    cleanup();
+    abrir([aditivo({ novaFimVigencia: emDias(20) })], { ...ata, vigenciaArp: emDias(-10) });
+    expect(screen.getByText('Vence em 20 dias')).toBeTruthy();
+  });
+
+  it('procedimento que não é ata mantém a fase na etiqueta', () => {
+    render(
+      <MemoryRouter>
+        <TabelaProcedimentos
+          dados={[{ ...ata, id: 'p1', numero: '010/2025', modalidade: 'Pregão Eletrônico', registroPrecos: false, fase: 'Em Andamento' }]}
+          getPcaTitleByProcesso={() => null}
+          podeEditar={false}
+          onEditar={() => {}}
+          aditivosArp={[]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Em Andamento')).toBeTruthy();
+  });
 });

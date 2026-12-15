@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArpUtilizada } from '../types';
-import { ehProcedimentoArp, itensDaArp, saldoDaArp, valorRegistradoDaArp, valorUtilizadoNaArp, vigenciaEfetivaDaArp } from './arp';
+import { ehProcedimentoArp, itensDaArp, saldoDaArp, valorRegistradoDaArp, situacaoVigenciaArp, valorUtilizadoNaArp, vigenciaEfetivaDaArp } from './arp';
 
 describe('ehProcedimentoArp', () => {
   it('reconhece adesão, partícipe, gerenciador e registro de preços', () => {
@@ -151,5 +151,33 @@ describe('vigenciaEfetivaDaArp', () => {
   it('aditivo que não muda a vigência (só preço/quantidade) não conta como prorrogação', () => {
     expect(vigenciaEfetivaDaArp({ vigenciaArp: '2027-04-01' }, [{ novaFimVigencia: undefined }])).toEqual({ fim: '2027-04-01', prorrogada: false });
     expect(vigenciaEfetivaDaArp({ vigenciaArp: '2027-04-01' }, [{ novaFimVigencia: undefined }, { novaFimVigencia: '2028-04-01' }])).toEqual({ fim: '2028-04-01', prorrogada: true });
+  });
+});
+
+describe('situacaoVigenciaArp', () => {
+  const hoje = new Date(2026, 11, 15, 18, 30); // 15/12/2026, no fim do dia: só o dia conta
+
+  it('sem data de vigência: "Sem vigência"', () => {
+    expect(situacaoVigenciaArp('', hoje)).toEqual({ rotulo: 'Sem vigência', tom: 'cinza', dias: null });
+    expect(situacaoVigenciaArp('texto', hoje).rotulo).toBe('Sem vigência');
+  });
+
+  it('mais de 90 dias: Vigente', () => {
+    expect(situacaoVigenciaArp('2027-03-16', hoje)).toMatchObject({ rotulo: 'Vigente', tom: 'verde', dias: 91 });
+  });
+
+  it('90 dias ou menos: "Vence em X dias" (amarelo até 31 dias, laranja a partir de 30)', () => {
+    expect(situacaoVigenciaArp('2027-03-15', hoje)).toMatchObject({ rotulo: 'Vence em 90 dias', tom: 'amarelo', dias: 90 });
+    expect(situacaoVigenciaArp('2027-01-14', hoje)).toMatchObject({ rotulo: 'Vence em 30 dias', tom: 'laranja' });
+    expect(situacaoVigenciaArp('2026-12-16', hoje)).toMatchObject({ rotulo: 'Vence em 1 dia', tom: 'laranja', dias: 1 });
+  });
+
+  it('no dia do fim: "Vence hoje"; depois: Vencida', () => {
+    expect(situacaoVigenciaArp('2026-12-15', hoje)).toMatchObject({ rotulo: 'Vence hoje', tom: 'vermelho', dias: 0 });
+    expect(situacaoVigenciaArp('2026-12-14', hoje)).toMatchObject({ rotulo: 'Vencida', tom: 'vermelho', dias: -1 });
+  });
+
+  it('aceita data ISO com hora', () => {
+    expect(situacaoVigenciaArp('2026-12-25T00:00:00.000Z', hoje).rotulo).toBe('Vence em 10 dias');
   });
 });

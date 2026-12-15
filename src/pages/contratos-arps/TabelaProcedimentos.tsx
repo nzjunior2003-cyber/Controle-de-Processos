@@ -4,13 +4,21 @@ import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
 import type { AditivoArp, Contrato, ProcedimentoLicitatorio, Processo } from '../../types';
 import { formatarMoeda } from '../../lib/contratos';
-import { ehProcedimentoArp, saldoDaArp, vigenciaEfetivaDaArp } from '../../lib/arp';
+import { ehProcedimentoArp, saldoDaArp, situacaoVigenciaArp, vigenciaEfetivaDaArp, type TomSituacaoArp } from '../../lib/arp';
 import { abrirLink } from '../../lib/linksSeguros';
 
 const formatarData = (valor?: string) => {
   if (!valor || valor === '-') return '-';
   const data = new Date(valor.length === 10 ? `${valor}T12:00:00` : valor);
   return Number.isNaN(data.getTime()) ? '-' : format(data, 'dd/MM/yyyy');
+};
+
+const CLASSE_SITUACAO: Record<TomSituacaoArp, string> = {
+  verde: 'bg-emerald-100 text-emerald-800',
+  amarelo: 'bg-amber-100 text-amber-800',
+  laranja: 'bg-orange-100 text-orange-800',
+  vermelho: 'bg-red-100 text-red-800',
+  cinza: 'bg-gray-100 text-gray-700',
 };
 
 interface Props {
@@ -57,6 +65,7 @@ export default function TabelaProcedimentos({
             const ehArp = ehProcedimentoArp(item);
             const aditivosDaAta = aditivosArp.filter((a) => a.procedimentoId === item.id);
             const vigencia = ehArp ? vigenciaEfetivaDaArp(item, aditivosDaAta) : null;
+            const situacao = vigencia ? situacaoVigenciaArp(vigencia.fim) : null;
             const termos = aditivosDaAta.filter((a) => !!a.linkTermo).sort((a, b) => a.data.localeCompare(b.data));
             return (
               <React.Fragment key={item.id}>
@@ -83,8 +92,11 @@ export default function TabelaProcedimentos({
                     <div className="text-sm text-gray-900 line-clamp-2" title={item.objeto}>{item.objeto}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                      {item.fase}
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${situacao ? CLASSE_SITUACAO[situacao.tom] : 'bg-blue-100 text-blue-800'}`}
+                      title={situacao ? 'Situação calculada pelo fim da vigência (já com aditivo)' : undefined}
+                    >
+                      {situacao ? situacao.rotulo : item.fase}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
