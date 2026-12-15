@@ -41,6 +41,34 @@ export function vigenciaEfetivaDaArp(
   return { fim, prorrogada: aditivos.some((a) => !!a.novaFimVigencia) };
 }
 
+/** Quantos dias faltam para o fim da vigência a partir de hoje (negativo se já passou); só olha o dia, não a hora. */
+function diasAteFim(fim: string, hoje: Date): number {
+  const [a, m, d] = fim.slice(0, 10).split('-').map(Number);
+  const fimUtc = Date.UTC(a, m - 1, d);
+  const hojeUtc = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return Math.round((fimUtc - hojeUtc) / 86_400_000);
+}
+
+/** Até quantos dias antes do fim a ata passa a aparecer como "Vence em X dias". */
+export const DIAS_AVISO_VIGENCIA_ARP = 90;
+
+export type TomSituacaoArp = 'verde' | 'amarelo' | 'laranja' | 'vermelho' | 'cinza';
+
+/**
+ * Situação da ata calculada pela vigência (já considerando aditivos): Vigente, "Vence em X dias" (90 dias ou
+ * menos), "Vence hoje", Vencida ou "Sem vigência" quando a data não foi informada.
+ */
+export function situacaoVigenciaArp(fim: string, hoje: Date = new Date()): { rotulo: string; tom: TomSituacaoArp; dias: number | null } {
+  if (!fim || !DATA_ISO.test(fim)) return { rotulo: 'Sem vigência', tom: 'cinza', dias: null };
+  const dias = diasAteFim(fim, hoje);
+  if (dias < 0) return { rotulo: 'Vencida', tom: 'vermelho', dias };
+  if (dias === 0) return { rotulo: 'Vence hoje', tom: 'vermelho', dias };
+  if (dias <= DIAS_AVISO_VIGENCIA_ARP) {
+    return { rotulo: `Vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`, tom: dias <= 30 ? 'laranja' : 'amarelo', dias };
+  }
+  return { rotulo: 'Vigente', tom: 'verde', dias };
+}
+
 /** Valor registrado na ata: o valor homologado informado; sem ele, a soma de quantidade × valor dos itens. */
 export function valorRegistradoDaArp(
   proc: Pick<ProcedimentoLicitatorio, 'valorHomologado' | 'itens'>,
