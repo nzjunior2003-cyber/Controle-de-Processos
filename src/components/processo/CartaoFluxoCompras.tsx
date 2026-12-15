@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { ArrowRight, CheckCircle2, ListChecks, Workflow } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, ListChecks, Workflow } from 'lucide-react';
 import {
   ETAPAS,
   PERGUNTAS,
@@ -27,6 +27,8 @@ interface Props {
   /** Nome de quem confirmou a etapa (a partir de `etapaConfirmadaPor`). */
   nomeConfirmador?: string;
   onSalvar: (campos: Partial<Processo>) => Promise<void>;
+  /** O cartão abre recolhido; só abre ao clicar na seta. (Usado nos testes para já começar aberto.) */
+  iniciarAberto?: boolean;
 }
 
 const GRUPOS = Array.from(new Set(ETAPAS.map((e) => e.grupo)));
@@ -42,11 +44,12 @@ const COR_SITUACAO: Record<SituacaoPrazo, string> = {
 
 const dataBR = (d: Date | null) => (d ? format(d, 'dd/MM/yyyy') : '—');
 
-export default function CartaoFluxoCompras({ processo, tramitacoes, podeEditar, usuarioId, nomeConfirmador, configPrazos, medianas, onSalvar }: Props) {
+export default function CartaoFluxoCompras({ processo, tramitacoes, podeEditar, usuarioId, nomeConfirmador, configPrazos, medianas, onSalvar, iniciarAberto = false }: Props) {
   const fluxo = useMemo(() => calcularFluxo(processo, tramitacoes), [processo, tramitacoes]);
   const prazos = useMemo(() => calcularPrazos(processo, tramitacoes, configPrazos, new Date(), medianas), [processo, tramitacoes, configPrazos, medianas]);
   const linha = useMemo(() => linhaDoTempo(processo), [processo]);
   const metas = useMemo(() => diasPorEtapaDoProcesso(processo, configPrazos), [processo, configPrazos]);
+  const [aberto, setAberto] = useState(iniciarAberto);
   const [chegada, setChegada] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [corrigindo, setCorrigindo] = useState(false);
@@ -110,25 +113,41 @@ export default function CartaoFluxoCompras({ processo, tramitacoes, podeEditar, 
 
   return (
     <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 space-y-4" aria-label="Fluxo de compras">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center text-base font-medium text-gray-900">
-          <Workflow className="h-5 w-5 mr-2 text-red-700" />Fluxo de compras
-          {fluxo.rito && <span className="ml-2 text-xs font-normal text-gray-500">({ROTULO_RITO[fluxo.rito]})</span>}
-        </h2>
-        {fluxo.etapaAtual && (
-          fluxo.confirmada ? (
-            <span className="inline-flex items-center text-xs font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
-              <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-              Confirmada{nomeConfirmador ? ` por ${nomeConfirmador}` : ''}
-              {dataConfirmacao && !Number.isNaN(dataConfirmacao.getTime()) ? ` em ${format(dataConfirmacao, 'dd/MM/yyyy')}` : ''}
-              {fluxo.etapaOrigem ? ` (${fluxo.etapaOrigem === 'auto' ? 'automática' : 'manual'})` : ''}
-            </span>
-          ) : (
-            <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">Sugerida pelo sistema</span>
-          )
-        )}
-      </div>
+      <h2 className="text-base font-medium text-gray-900">
+        <button
+          type="button"
+          onClick={() => setAberto((v) => !v)}
+          aria-expanded={aberto}
+          aria-label="Fluxo de compras"
+          className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
+        >
+          <span className="flex items-center">
+            <Workflow className="h-5 w-5 mr-2 text-red-700" />Fluxo de compras
+            {fluxo.rito && <span className="ml-2 text-xs font-normal text-gray-500">({ROTULO_RITO[fluxo.rito]})</span>}
+          </span>
+          <span className="flex items-center gap-2">
+            {!aberto && fluxo.etapaAtual && (
+              <span className="text-sm font-normal text-gray-700"><strong>{fluxo.etapaAtual.id}</strong> — {fluxo.etapaAtual.nome}</span>
+            )}
+            {fluxo.etapaAtual && (
+              fluxo.confirmada ? (
+                <span className="inline-flex items-center text-xs font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                  Confirmada{nomeConfirmador ? ` por ${nomeConfirmador}` : ''}
+                  {dataConfirmacao && !Number.isNaN(dataConfirmacao.getTime()) ? ` em ${format(dataConfirmacao, 'dd/MM/yyyy')}` : ''}
+                  {fluxo.etapaOrigem ? ` (${fluxo.etapaOrigem === 'auto' ? 'automática' : 'manual'})` : ''}
+                </span>
+              ) : (
+                <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full">Sugerida pelo sistema</span>
+              )
+            )}
+            {aberto ? <ChevronUp className="h-5 w-5 text-gray-400" /> : <ChevronDown className="h-5 w-5 text-gray-400" />}
+          </span>
+        </button>
+      </h2>
 
+      {aberto && (
+        <>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <dt className="text-xs font-medium text-gray-500 uppercase">Etapa atual</dt>
@@ -292,6 +311,8 @@ export default function CartaoFluxoCompras({ processo, tramitacoes, podeEditar, 
             Salvar etapa
           </button>
         </div>
+      )}
+        </>
       )}
     </section>
   );
