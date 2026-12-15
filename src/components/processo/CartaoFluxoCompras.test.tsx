@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 const base = { id: 'p1' } as const;
 
-function montar(processo: Record<string, unknown>, opcoes: { podeEditar?: boolean; onSalvar?: ReturnType<typeof vi.fn> } = {}) {
+function montar(processo: Record<string, unknown>, opcoes: { podeEditar?: boolean; onSalvar?: ReturnType<typeof vi.fn>; recolhido?: boolean } = {}) {
   const onSalvar = opcoes.onSalvar ?? vi.fn().mockResolvedValue(undefined);
   render(
     <CartaoFluxoCompras
@@ -16,6 +16,7 @@ function montar(processo: Record<string, unknown>, opcoes: { podeEditar?: boolea
       usuarioId="u1"
       nomeConfirmador="Maria"
       onSalvar={onSalvar}
+      iniciarAberto={!opcoes.recolhido}
     />,
   );
   return onSalvar;
@@ -175,5 +176,20 @@ describe('CartaoFluxoCompras', () => {
     }, { podeEditar: false });
     expect(screen.getByText('Por onde o processo passou')).toBeTruthy();
     expect(screen.queryByLabelText('Data de chegada na etapa')).toBeNull();
+  });
+
+  it('abre recolhido: mostra só o título e a etapa atual, e expande ao clicar na seta', () => {
+    montar({ ritoProcessual: 'pregao' }, { recolhido: true });
+    const botao = screen.getByRole('button', { name: 'Fluxo de compras' });
+    expect(botao.getAttribute('aria-expanded')).toBe('false');
+    // Recolhido: a etapa atual aparece no título, mas o resto do cartão não.
+    expect(screen.queryByText('Próximo passo')).toBeNull();
+    expect(screen.queryByText('Confirmar etapa atual')).toBeNull();
+    fireEvent.click(botao);
+    expect(botao.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Próximo passo')).toBeTruthy();
+    expect(screen.getByText('Confirmar etapa atual')).toBeTruthy();
+    fireEvent.click(botao);
+    expect(screen.queryByText('Próximo passo')).toBeNull();
   });
 });
