@@ -397,6 +397,9 @@ export interface Aditivo {
   /** Presente quando tipo === QUANTIDADE: itens do contrato e quanto foi acrescido a cada um. */
   itensAcrescidos?: ConsumoItemExecucao[];
   observacao?: string;
+  /** PDF do termo aditivo, no Drive institucional. */
+  linkTermo?: string;
+  arquivoTermoNome?: string;
   registradoPorId: string;
   registradoPorNome: string;
   criado_em?: string;

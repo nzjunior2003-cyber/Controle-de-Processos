@@ -4,10 +4,7 @@ import { Download, Filter, PlusCircle, Search } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useMilitares } from '../../hooks/useMilitares';
 import FiltroAno from '../../components/contratos/FiltroAno';
-import ExecucaoModal from '../../components/contratos/ExecucaoModal';
-import { pushSaldoNaPlanilha } from '../../lib/saldoPlanilha';
 import {
-  calcularStatusContrato,
   extrairAnosDisponiveis,
   filtrarContratosPorAno,
   linhasCsvContratos,
@@ -34,9 +31,6 @@ import TabelaSancionatorios from './TabelaSancionatorios';
 import TabelaPortarias from './TabelaPortarias';
 import RegistroModal from './RegistroModal';
 import AditivoArpModal from './AditivoArpModal';
-import AlterarFiscaisModal from './AlterarFiscaisModal';
-import ApostilamentoModal from './ApostilamentoModal';
-import { limparClassificacoes } from '../../lib/orcamento';
 import { criarBuscaVinculada } from '../../lib/buscaVinculada';
 
 export default function ContratosArps() {
@@ -46,10 +40,6 @@ export default function ContratosArps() {
     usuarioAtual,
     contratos,
     aditivos,
-    addAditivo,
-    execucoes,
-    ocorrencias,
-    addExecucao,
     procedimentos,
     sancionatorios,
     portarias,
@@ -62,8 +52,6 @@ export default function ContratosArps() {
     aditivosArp,
     addAditivoArp,
     anexarTermoAditivoArp,
-    apostilamentos,
-    addApostilamento,
   } = useApp();
   const { militares } = useMilitares();
   const navigate = useNavigate();
@@ -74,31 +62,13 @@ export default function ContratosArps() {
   const [modalOpen, setModalOpen] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [formData, setFormData] = useState<RegistroFormData>({});
-  const [contratoAditivosId, setContratoAditivosId] = useState<string | null>(null);
   const [procedimentoAditivosId, setProcedimentoAditivosId] = useState<string | null>(null);
-  const [contratoApostilaId, setContratoApostilaId] = useState<string | null>(null);
-  const [contratoFiscaisId, setContratoFiscaisId] = useState<string | null>(null);
 
   const isMasterOrContratos =
     usuarioAtual?.perfil === 'master' || usuarioAtual?.perfil === 'contratos';
 
-  // Sempre a versão mais atual do contrato aberto (reflete na hora um
-  // aditivo recém lançado, sem precisar fechar e reabrir o modal).
-  const contratoAditivos = useMemo(() => {
-    const contrato = contratos.find((c) => c.id === contratoAditivosId);
-    return contrato ? calcularStatusContrato(contrato) : null;
-  }, [contratos, contratoAditivosId]);
-
   // Sempre a versão mais atual da ata/contrato aberto no modal (reflete na hora o que acabou de ser registrado).
   const procedimentoAditivos = procedimentos.find((p) => p.id === procedimentoAditivosId) ?? null;
-  const contratoApostila = contratos.find((c) => c.id === contratoApostilaId) ?? null;
-  const contratoFiscais = contratos.find((c) => c.id === contratoFiscaisId) ?? null;
-  // Dotação em vigor: a do contrato (se um apostilamento já a trocou) ou a lançada no processo de origem.
-  const dotacoesDoContrato = (contrato: (typeof contratos)[number]) =>
-    contrato.dotacoes_orcamentarias?.length
-      ? contrato.dotacoes_orcamentarias
-      : limparClassificacoes(processos.find((p) => p.numero_processo === contrato.pae)?.dotacoes_orcamentarias ?? []);
-
   const getPcaTitleByProcesso = (numeroProcesso: string) => {
     const processo = processos.find((p) => p.numero_processo === numeroProcesso);
     if (processo?.pca_id) {
@@ -405,10 +375,8 @@ export default function ContratosArps() {
                   ? (contrato) => navigate(`/sistema/gestao-contratos/${contrato.id}/editar`)
                   : undefined
               }
-              onAditivos={isMasterOrContratos ? (contrato) => setContratoAditivosId(contrato.id) : undefined}
-              onApostilamento={isMasterOrContratos ? (contrato) => setContratoApostilaId(contrato.id) : undefined}
-              onFiscais={isMasterOrContratos ? (contrato) => setContratoFiscaisId(contrato.id) : undefined}
               procedimentos={procedimentos}
+              aditivos={aditivos}
             />
           )}
 
@@ -493,54 +461,6 @@ export default function ContratosArps() {
           }
           onAnexarTermo={anexarTermoAditivoArp}
           onFechar={() => setProcedimentoAditivosId(null)}
-        />
-      )}
-
-      {contratoFiscais && (
-        <AlterarFiscaisModal key={contratoFiscais.id} contrato={contratoFiscais} onFechar={() => setContratoFiscaisId(null)} />
-      )}
-
-      {contratoApostila && (
-        <ApostilamentoModal
-          contrato={contratoApostila}
-          apostilamentos={apostilamentos.filter((a) => a.contratoId === contratoApostila.id)}
-          dotacoesAtuais={dotacoesDoContrato(contratoApostila)}
-          onAdicionar={(dados) =>
-            addApostilamento({
-              ...dados,
-              contratoId: contratoApostila.id,
-              registradoPorId: usuarioAtual?.id ?? '',
-              registradoPorNome: usuarioAtual?.nome ?? '',
-            })
-          }
-          onFechar={() => setContratoApostilaId(null)}
-        />
-      )}
-
-      {contratoAditivos && (
-        <ExecucaoModal
-          contrato={contratoAditivos}
-          execucoes={execucoes.filter((e) => e.contratoId === contratoAditivos.id)}
-          ocorrencias={ocorrencias.filter((o) => o.contratoId === contratoAditivos.id)}
-          aditivos={aditivos.filter((a) => a.contratoId === contratoAditivos.id)}
-          comAditivos
-          somenteAditivos
-          onAddExecucao={async (execucao) => {
-            const novoSaldo = await addExecucao(execucao);
-            await pushSaldoNaPlanilha(contratoAditivos, novoSaldo);
-          }}
-          onAddAditivo={async (dados) => {
-            const atualizacao = await addAditivo({
-              ...dados,
-              contratoId: contratoAditivos.id,
-              registradoPorId: usuarioAtual?.id ?? '',
-              registradoPorNome: usuarioAtual?.nome ?? '',
-            });
-            if (Object.keys(atualizacao).length > 0) {
-              await pushSaldoNaPlanilha(contratoAditivos, atualizacao);
-            }
-          }}
-          onFechar={() => setContratoAditivosId(null)}
         />
       )}
     </div>
