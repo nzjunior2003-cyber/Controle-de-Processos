@@ -97,8 +97,8 @@ export default function TabelaProcedimentos({
                 {isExpanded && (
                   <tr className="bg-red-50/10">
                     <td colSpan={4} className="px-6 py-4 border-b border-red-100">
-                      <div className="flex justify-between items-start bg-white p-4 rounded-lg border border-red-100 shadow-sm">
-                        <div className="space-y-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start bg-white p-4 rounded-lg border border-red-100 shadow-sm">
+                        <div className="space-y-4 min-w-0">
                           <div>
                             <span className="font-semibold text-gray-900 block mb-1">Detalhes do Procedimento</span>
                             <div className="text-sm text-gray-700">{item.objeto}</div>
@@ -177,7 +177,7 @@ export default function TabelaProcedimentos({
                             </div>
                           )}
                         </div>
-                        <div className="flex flex-col gap-2 items-stretch">
+                        <div className="flex flex-row flex-wrap gap-2 sm:flex-col sm:flex-nowrap items-stretch">
                           {podeEditar && (
                             <button
                               onClick={() => onEditar(item)}
@@ -201,12 +201,12 @@ export default function TabelaProcedimentos({
                         return (
                           <div className="mt-3 bg-white p-4 rounded-lg border border-red-100 shadow-sm text-sm">
                             <span className="font-semibold text-gray-900 block mb-2">Saldo da ata para compras futuras</span>
-                            <div className="grid grid-cols-3 gap-4 mb-3">
-                              <div><span className="block text-xs text-gray-500 uppercase">Registrado</span>{saldo.registrado > 0 ? formatarMoeda(saldo.registrado) : 'não informado'}</div>
-                              <div><span className="block text-xs text-gray-500 uppercase">Utilizado (contratos e processos)</span>{formatarMoeda(saldo.utilizado)}</div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-3">
+                              <div><span className="block text-xs text-gray-500 uppercase">Registrado</span><span className="whitespace-nowrap">{saldo.registrado > 0 ? formatarMoeda(saldo.registrado) : 'não informado'}</span></div>
+                              <div><span className="block text-xs text-gray-500 uppercase">Utilizado (contratos e processos)</span><span className="whitespace-nowrap">{formatarMoeda(saldo.utilizado)}</span></div>
                               <div>
                                 <span className="block text-xs text-gray-500 uppercase">Saldo</span>
-                                <strong className={saldo.saldo < 0 ? 'text-red-700' : 'text-emerald-700'}>{saldo.registrado > 0 ? formatarMoeda(saldo.saldo) : '-'}</strong>
+                                <strong className={`whitespace-nowrap ${saldo.saldo < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{saldo.registrado > 0 ? formatarMoeda(saldo.saldo) : '-'}</strong>
                               </div>
                             </div>
                             {saldo.itens.length > 0 && (
