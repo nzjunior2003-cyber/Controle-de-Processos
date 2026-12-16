@@ -29,6 +29,7 @@ import {
   OPCOES_NATUREZA_DESPESA_CONTRATO,
 } from '../../lib/contratos';
 import { abrirLink } from '../../lib/linksSeguros';
+import { CATEGORIAS_CONTRATO } from '../../lib/categoriasContratos';
 
 /** Unidades de medida mais comuns, oferecidas como sugestão no campo de item. */
 const OPCOES_UNIDADE_ITEM = ['UND', 'PCT', 'JG', 'CONJ', 'CX', 'KG', 'L', 'M', 'M²', 'M³'];
@@ -91,6 +92,7 @@ interface FormState {
   /** Id da ata (procedimento de ARP/adesão/partícipe) de onde o contrato se originou. */
   arpId: string;
   naturezaDespesa: string;
+  categoria: string;
   empenho: string;
   dotacao: string;
   doe: string;
@@ -129,6 +131,7 @@ const estadoVazio: FormState = {
   fonteRecurso: '',
   arpId: '',
   naturezaDespesa: '',
+  categoria: '',
   empenho: '',
   dotacao: '',
   doe: '',
@@ -174,6 +177,7 @@ function contratoParaFormulario(contrato?: Contrato | null): FormState {
     fonteRecurso: contrato.fonteRecurso ?? '',
     arpId: contrato.arpId ?? '',
     naturezaDespesa: contrato.naturezaDespesa ?? '',
+    categoria: contrato.categoria ?? '',
     empenho: contrato.empenho ?? '',
     dotacao: contrato.dotacao ?? '',
     doe: contrato.doe ?? '',
@@ -475,6 +479,7 @@ export default function ContratoForm() {
         fonteRecurso: form.fonteRecurso || '',
         arpId: form.arpId || '',
         naturezaDespesa: form.naturezaDespesa || '',
+        categoria: form.categoria || '',
         empenho: form.empenho || '',
         dotacao: form.dotacao || '',
         doe: form.doe || '',
@@ -1249,6 +1254,19 @@ export default function ContratoForm() {
                 >
                   <option value="">Selecione...</option>
                   {OPCOES_NATUREZA_DESPESA_CONTRATO.map((opcao) => (
+                    <option key={opcao} value={opcao}>{opcao}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={CLASSE_LABEL}>Categoria</label>
+                <select
+                  value={form.categoria}
+                  onChange={(e) => handleChange('categoria', e.target.value)}
+                  className={`${CLASSE_INPUT} bg-white`}
+                >
+                  <option value="">Sem categoria</option>
+                  {CATEGORIAS_CONTRATO.map((opcao) => (
                     <option key={opcao} value={opcao}>{opcao}</option>
                   ))}
                 </select>

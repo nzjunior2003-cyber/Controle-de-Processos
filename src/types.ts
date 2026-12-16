@@ -541,6 +541,8 @@ export interface Contrato {
   arpId?: string;
   /** Natureza de despesa do contrato (Consumo, Permanente ou Serviço). */
   naturezaDespesa?: string;
+  /** Categoria do levantamento de contratos (ver lib/categoriasContratos.ts); vazio = ainda sem categoria. */
+  categoria?: string;
   /** Marcado manualmente pelo Gestor quando o contrato foi encerrado/totalmente executado antes do fim da vigência (ou mesmo depois, como registro). */
   concluido?: boolean;
   prd?: string;
