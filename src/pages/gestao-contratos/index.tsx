@@ -28,6 +28,9 @@ import {
 } from '../../lib/contratos';
 import { exportarCsv } from '../../lib/exportarCsv';
 import { criarBuscaVinculada } from '../../lib/buscaVinculada';
+import { SEM_CATEGORIA, contagemPorCategoria, filtrarPorCategoria } from '../../lib/categoriasContratos';
+import FiltroCategoria from '../../components/contratos/FiltroCategoria';
+import AplicarCategoriasModal from '../../components/contratos/AplicarCategoriasModal';
 
 export default function GestaoContratos() {
   const {
@@ -60,6 +63,8 @@ export default function GestaoContratos() {
   const [filtroFonte, setFiltroFonte] = useState('');
   const [filtroSituacao, setFiltroSituacao] = useState<'todos' | 'ativos' | 'concluidos'>('todos');
   const [filtroAno, setFiltroAno] = useState<number | null>(null);
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [categoriasModalAberto, setCategoriasModalAberto] = useState(false);
   const [direcaoOrdenacao, setDirecaoOrdenacao] = useState<'asc' | 'desc'>('asc');
   const [enviandoEmailId, setEnviandoEmailId] = useState<string | null>(null);
   const [fiscalSelecionado, setFiscalSelecionado] = useState<string | null>(null);
@@ -76,6 +81,8 @@ export default function GestaoContratos() {
     }
     return null;
   };
+
+  const contagemCategorias = useMemo(() => contagemPorCategoria(contratos), [contratos]);
 
   const contratosComStatus = useMemo(
     () => contratos.map((contrato) => calcularStatusContrato(contrato)),
@@ -106,8 +113,9 @@ export default function GestaoContratos() {
     } else if (filtroSituacao === 'concluidos') lista = lista.filter((c) => c.concluido);
     else if (filtroSituacao === 'ativos') lista = lista.filter((c) => !c.concluido);
     lista = filtrarContratosPorAno(lista, filtroAno);
+    lista = filtrarPorCategoria(lista, filtroCategoria);
     return ordenarContratosPorNumero(lista, direcaoOrdenacao);
-  }, [contratosComStatus, buscaVinculada, busca, filtroKpi, filtroNatureza, filtroFonte, filtroSituacao, filtroAno, direcaoOrdenacao]);
+  }, [contratosComStatus, buscaVinculada, busca, filtroKpi, filtroNatureza, filtroFonte, filtroSituacao, filtroAno, filtroCategoria, direcaoOrdenacao]);
 
   const anosDisponiveis = useMemo(() => extrairAnosDisponiveis(contratos), [contratos]);
 
@@ -383,6 +391,19 @@ export default function GestaoContratos() {
             </button>
           )}
         </nav>
+      </div>
+
+      <div className="bg-white p-4 shadow-sm rounded-lg border border-gray-200 space-y-3">
+        <FiltroCategoria contagem={contagemCategorias} valor={filtroCategoria} onChange={setFiltroCategoria} />
+        {usuarioAtual?.perfil === 'master' && contagemCategorias[SEM_CATEGORIA] > 0 && (
+          <button
+            type="button"
+            onClick={() => setCategoriasModalAberto(true)}
+            className="text-sm text-red-700 underline hover:text-red-800"
+          >
+            Aplicar categorias da planilha de levantamento ({contagemCategorias[SEM_CATEGORIA]} sem categoria)
+          </button>
+        )}
       </div>
 
       <div className="bg-white p-4 shadow-sm rounded-lg border border-gray-200 flex flex-col sm:flex-row gap-4 justify-between items-center">
@@ -767,6 +788,13 @@ export default function GestaoContratos() {
           }}
           onAnexarTermo={anexarTermoAditivo}
           onFechar={() => setContratoSelecionado(null)}
+        />
+      )}
+      {categoriasModalAberto && (
+        <AplicarCategoriasModal
+          contratos={contratos}
+          onFechar={() => setCategoriasModalAberto(false)}
+          onAplicar={(id, categoria) => updateContrato(id, { categoria })}
         />
       )}
     </div>
