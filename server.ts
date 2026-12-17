@@ -6,6 +6,8 @@ import nodemailer from "nodemailer";
 import multer from "multer";
 import { google } from "googleapis";
 import { resolverEmailPorMatricula } from "./server/matricula";
+import { criarFonteFirestore } from "./server/agente/firestoreRest";
+import { criarRotasAgente } from "./server/agente/rotas";
 import dotenv from "dotenv";
 import webpush from "web-push";
 import helmet from "helmet";
@@ -311,6 +313,8 @@ async function startServer() {
     message: { error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." },
   });
   app.use("/api", limiteGeral);
+  // API/MCP somente leitura para agentes (token próprio; sem credencial configurada responde 503).
+  app.use(criarRotasAgente({ fonte: criarFonteFirestore() }));
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
