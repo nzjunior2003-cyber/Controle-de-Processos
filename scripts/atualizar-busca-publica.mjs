@@ -17,9 +17,10 @@
  * Uso: node scripts/atualizar-busca-publica.mjs
  */
 import { readFileSync } from 'fs';
+import { pathToFileURL } from 'url';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { differenceInDays } from 'date-fns';
+import { ehCotaEsgotada, planejarIndice } from './lib/indice-busca-publica.mjs';
 
 const CREDENCIAIS_PATH = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID;
@@ -49,78 +50,49 @@ async function main() {
   initializeApp({ credential: cert(credenciais), projectId: PROJECT_ID });
   const db = getFirestore();
 
+  // Cada documento lido conta na cota diária do Firestore (plano Spark, 50 mil/dia). De
+  // `estadas_processo` (que só cresce: uma estada por movimentação) basta a estada em curso de cada
+  // processo, gravada com data_fim nula (ver sincronizarEstada em src/context/AppContext.tsx) —
+  // antes o script lia a coleção inteira, que já era a maior parte das leituras de cada rodada.
   const [processosSnap, contratosSnap, estadasSnap, atualSnap] = await Promise.all([
     db.collection('processos').get(),
     db.collection('contratos').get(),
-    db.collection('estadas_processo').get(),
+    db.collection('estadas_processo').where('data_fim', '==', null).get(),
     db.collection('busca_publica').get(),
   ]);
 
-  // Estada em curso (data_fim vazia) de cada processo, pra calcular há
-  // quantos dias ele está no setor/localização atual.
-  const estadaEmCursoPorProcesso = new Map();
-  estadasSnap.docs.forEach((doc) => {
-    const e = doc.data();
-    if (e.data_fim || !e.processo_id || !e.data_inicio) return;
-    estadaEmCursoPorProcesso.set(e.processo_id, e);
+  const paraLista = (snap) => snap.docs.map((doc) => ({ id: doc.id, dados: doc.data() }));
+  const { total, gravar, remover } = planejarIndice({
+    processos: paraLista(processosSnap),
+    contratos: paraLista(contratosSnap),
+    estadasEmCurso: paraLista(estadasSnap),
+    atuais: new Map(atualSnap.docs.map((doc) => [doc.id, doc.data()])),
+    agora: new Date(),
   });
 
-  const agora = new Date();
-  const esperados = new Map();
-  processosSnap.docs.forEach((doc) => {
-    const p = doc.data();
-    if (!p.numero_processo || p.excluido) return;
-    const estadaAtual = estadaEmCursoPorProcesso.get(doc.id);
-    const diasNoSetorAtual = estadaAtual
-      ? Math.max(0, differenceInDays(agora, new Date(estadaAtual.data_inicio)))
-      : null;
-    esperados.set(`processo_${doc.id}`, {
-      tipo: 'processo',
-      numero: p.numero_processo,
-      objeto: p.objeto ?? '',
-      setorAtual: p.localizacao_atual ?? null,
-      andamento: p.andamento ?? null,
-      fonte: p.fonte ?? null,
-      naturezaDespesa: p.natureza_despesa ?? null,
-      valorEstimado: p.valor_estimado ?? null,
-      diasNoSetorAtual,
-    });
-  });
-  contratosSnap.docs.forEach((doc) => {
-    const c = doc.data();
-    if (!c.numero) return;
-    esperados.set(`contrato_${doc.id}`, {
-      tipo: 'contrato',
-      numero: c.numero,
-      empresa: c.empresa ?? '',
-      objeto: c.objeto ?? '',
-      valorGlobal: c.valorGlobal ?? null,
-      saldoAtualFinanceiro: c.saldoAtualFinanceiro ?? null,
-      fiscalTitular: c.fiscalTitular ?? null,
-      inicioVigencia: c.inicioVigencia ?? null,
-      fimVigencia: c.fimVigencia ?? null,
-    });
-  });
-
-  const idsAtuais = new Set(atualSnap.docs.map((doc) => doc.id));
-  const idsRemovidos = [...idsAtuais].filter((id) => !esperados.has(id));
-  const operacoes = [];
-
-  for (const [id, dados] of esperados) {
-    operacoes.push((lote) => lote.set(db.collection('busca_publica').doc(id), dados));
-  }
-  for (const id of idsRemovidos) {
-    operacoes.push((lote) => lote.delete(db.collection('busca_publica').doc(id)));
-  }
-
+  const operacoes = [
+    ...gravar.map(([id, dados]) => (lote) => lote.set(db.collection('busca_publica').doc(id), dados)),
+    ...remover.map((id) => (lote) => lote.delete(db.collection('busca_publica').doc(id))),
+  ];
   await aplicarEmLotes(db, operacoes);
 
   console.log(
-    `Índice público atualizado: ${esperados.size} registro(s) (${processosSnap.size} processo(s), ${contratosSnap.size} contrato(s)), ${idsRemovidos.length} removido(s) por não existirem mais.`,
+    `Índice público atualizado: ${total} registro(s) (${processosSnap.size} processo(s), ${contratosSnap.size} contrato(s)), ` +
+      `${gravar.length} gravado(s) por terem mudado, ${remover.length} removido(s) por não existirem mais.`,
   );
 }
 
-main().catch((erro) => {
-  console.error('Falha ao atualizar o índice de busca pública:', erro);
-  process.exit(1);
-});
+// Só roda quando chamado direto (node scripts/atualizar-busca-publica.mjs), não quando importado.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((erro) => {
+    if (ehCotaEsgotada(erro)) {
+      console.error(
+        'Falha ao atualizar o índice de busca pública: a cota diária de leituras do Firestore acabou ' +
+          '(plano Spark, 50 mil/dia). Ela zera às 08:00 UTC (05:00 em Belém); a busca pública continua ' +
+          'mostrando o índice da última atualização até a próxima rodada.',
+      );
+    }
+    console.error('Falha ao atualizar o índice de busca pública:', erro);
+    process.exit(1);
+  });
+}
