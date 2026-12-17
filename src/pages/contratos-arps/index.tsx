@@ -146,7 +146,12 @@ export default function ContratosArps() {
     );
   };
 
-  const contratosFiltrados = filtrarContratosPorAno(buscaVinculada.contratos(contratos, busca), filtroAno);
+  const contratosFiltradosTodos = filtrarContratosPorAno(buscaVinculada.contratos(contratos, busca), filtroAno);
+  // Concluídos saem da lista geral e ficam no card próprio.
+  const contratosAtivosFiltrados = contratosFiltradosTodos.filter((c) => !c.concluido);
+  const contratosConcluidosFiltrados = contratosFiltradosTodos.filter((c) => c.concluido);
+  const abaDeContratos = abaAtiva === 'contratos' || abaAtiva === 'concluidos';
+  const contratosFiltrados = abaAtiva === 'concluidos' ? contratosConcluidosFiltrados : contratosAtivosFiltrados;
   const anosDisponiveis = useMemo(() => extrairAnosDisponiveis(contratos), [contratos]);
   const pregoesFiltrados = filtrarProcedimentos('Pregão');
   const inexigibilidadesFiltradas = filtrarProcedimentos('Inexigibilidade');
@@ -178,7 +183,8 @@ export default function ContratosArps() {
   });
 
   const contadores: Record<AbaContratos, number> = {
-    contratos: contratosFiltrados.length,
+    contratos: contratosAtivosFiltrados.length,
+    concluidos: contratosConcluidosFiltrados.length,
     pregoes: pregoesFiltrados.length,
     inexigibilidades: inexigibilidadesFiltradas.length,
     dispensas: dispensasFiltradas.length,
@@ -283,7 +289,7 @@ export default function ContratosArps() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
         {MENU_ABAS.map((item) => {
           const Icone = item.icone;
           const isAtivo = abaAtiva === item.id;
@@ -332,7 +338,7 @@ export default function ContratosArps() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {abaAtiva === 'contratos' ? (
+            {abaDeContratos ? (
               <>
                 <FiltroAno anos={anosDisponiveis} valor={filtroAno} onChange={setFiltroAno} />
                 <button
@@ -354,7 +360,7 @@ export default function ContratosArps() {
                 Filtros
               </button>
             )}
-            {abaAtiva !== 'contratos' && isMasterOrContratos && (
+            {!abaDeContratos && isMasterOrContratos && (
               <button
                 onClick={abrirNovoRegistro}
                 className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-red-700 hover:bg-red-800"
@@ -367,7 +373,7 @@ export default function ContratosArps() {
         </div>
 
         <div className="bg-white shadow-sm rounded-lg border border-gray-200 overflow-hidden">
-          {abaAtiva === 'contratos' && (
+          {abaDeContratos && (
             <TabelaContratos
               dados={contratosFiltrados}
               onEditar={
