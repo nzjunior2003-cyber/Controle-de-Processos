@@ -61,7 +61,7 @@ export default function GestaoContratos() {
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [filtroNatureza, setFiltroNatureza] = useState('');
   const [filtroFonte, setFiltroFonte] = useState('');
-  const [filtroSituacao, setFiltroSituacao] = useState<'todos' | 'ativos' | 'concluidos'>('todos');
+  const [filtroSituacao, setFiltroSituacao] = useState<'todos' | 'ativos' | 'concluidos'>('ativos');
   const [filtroAno, setFiltroAno] = useState<number | null>(null);
   const [filtroCategoria, setFiltroCategoria] = useState('');
   const [categoriasModalAberto, setCategoriasModalAberto] = useState(false);
@@ -82,7 +82,17 @@ export default function GestaoContratos() {
     return null;
   };
 
-  const contagemCategorias = useMemo(() => contagemPorCategoria(contratos), [contratos]);
+  // A contagem de cada categoria acompanha a aba escolhida (em andamento ou concluídos).
+  const contagemCategorias = useMemo(
+    () =>
+      contagemPorCategoria(
+        filtroSituacao === 'todos'
+          ? contratos
+          : contratos.filter((c) => (filtroSituacao === 'concluidos' ? !!c.concluido : !c.concluido)),
+      ),
+    [contratos, filtroSituacao],
+  );
+  const totalConcluidos = useMemo(() => contratos.filter((c) => c.concluido).length, [contratos]);
 
   const contratosComStatus = useMemo(
     () => contratos.map((contrato) => calcularStatusContrato(contrato)),
@@ -121,13 +131,17 @@ export default function GestaoContratos() {
 
   const filtrosAtivos =
     [filtroNatureza, filtroFonte].filter(Boolean).length +
-    (filtroSituacao !== 'todos' ? 1 : 0) +
+    (filtroSituacao !== 'ativos' ? 1 : 0) +
     (filtroAno ? 1 : 0);
 
   const isMasterOrGestao =
     usuarioAtual?.perfil === 'master' || usuarioAtual?.perfil === 'gestao';
 
   const handleToggleConcluido = async (contrato: ContratoComStatus) => {
+    const pergunta = contrato.concluido
+      ? `Reabrir o contrato ${contrato.numero}? Ele volta para a lista "Em andamento".`
+      : `Marcar o contrato ${contrato.numero} como concluído? Ele sai da lista "Em andamento" e passa para "Concluídos" (você pode reabrir depois).`;
+    if (!window.confirm(pergunta)) return;
     try {
       await updateContrato(contrato.id, { concluido: !contrato.concluido });
     } catch (erro) {
@@ -394,6 +408,24 @@ export default function GestaoContratos() {
       </div>
 
       <div className="bg-white p-4 shadow-sm rounded-lg border border-gray-200 space-y-3">
+        <div className="inline-flex rounded-md border border-gray-300 overflow-hidden" role="group" aria-label="Situação dos contratos">
+          {([
+            ['ativos', `Em andamento (${contratos.length - totalConcluidos})`],
+            ['concluidos', `Concluídos (${totalConcluidos})`],
+          ] as const).map(([valor, rotulo]) => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={filtroSituacao === valor && !filtroKpi}
+              onClick={() => { setFiltroKpi(null); setFiltroSituacao(valor); }}
+              className={`px-4 py-1.5 text-sm font-medium ${
+                filtroSituacao === valor && !filtroKpi ? 'bg-red-700 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
         <FiltroCategoria contagem={contagemCategorias} valor={filtroCategoria} onChange={setFiltroCategoria} />
         {usuarioAtual?.perfil === 'master' && contagemCategorias[SEM_CATEGORIA] > 0 && (
           <button
@@ -512,7 +544,7 @@ export default function GestaoContratos() {
                 onClick={() => {
                   setFiltroNatureza('');
                   setFiltroFonte('');
-                  setFiltroSituacao('todos');
+                  setFiltroSituacao('ativos');
                   setFiltroAno(null);
                 }}
                 className="text-sm text-red-600 hover:text-red-800 font-medium"
