@@ -52,7 +52,8 @@ async function main() {
   const [processosSnap, contratosSnap, estadasSnap, atualSnap] = await Promise.all([
     db.collection('processos').get(),
     db.collection('contratos').get(),
-    db.collection('estadas_processo').get(),
+    // Só as estadas em curso (data_fim vazia): o histórico antigo não entra no cálculo e custaria ~1.300 leituras por rodada.
+    db.collection('estadas_processo').where('data_fim', '==', null).get(),
     db.collection('busca_publica').get(),
   ]);
 
