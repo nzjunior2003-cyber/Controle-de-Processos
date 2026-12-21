@@ -39,6 +39,10 @@ const OAUTH_CLIENT_SECRET = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
 const OAUTH_REFRESH_TOKEN = process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
 
 /** Coleções operacionais do sistema — mantidas em lista explícita, não descobertas dinamicamente, pra um backup previsível e fácil de auditar. */
+// Logs só crescem e somam ~2.400 leituras por backup: entram só aos domingos (ou com BACKUP_INCLUIR_LOGS=1,
+// por exemplo ao rodar o fluxo manualmente). Nos outros dias o backup diário cobre todo o resto.
+const COLECOES_LOGS = ['logs_acesso', 'logs_auditoria'];
+
 const COLECOES = [
   'usuarios',
   'processos',
@@ -54,8 +58,6 @@ const COLECOES = [
   'procedimentos',
   'sancionatorios',
   'portarias',
-  'logs_acesso',
-  'logs_auditoria',
   // Coleções do Financeiro, do orçamento e dos cadastros livres (antes ficavam fora do backup).
   'pagamentos',
   'empenhos',
@@ -97,7 +99,10 @@ async function exportarFirestore() {
   const dados = {};
   let totalDocumentos = 0;
 
-  for (const colecao of COLECOES) {
+  const incluirLogs = process.env.BACKUP_INCLUIR_LOGS === '1' || new Date().getUTCDay() === 0;
+  if (!incluirLogs) console.log('  (logs_acesso e logs_auditoria ficam fora hoje: entram só aos domingos)');
+
+  for (const colecao of incluirLogs ? [...COLECOES, ...COLECOES_LOGS] : COLECOES) {
     const snapshot = await db.collection(colecao).get();
     dados[colecao] = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     totalDocumentos += snapshot.size;
