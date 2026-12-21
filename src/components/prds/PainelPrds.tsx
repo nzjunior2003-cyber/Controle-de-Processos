@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Paperclip, Plus, X } from 'lucide-react';
+import { Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { abrirLink } from '../../lib/linksSeguros';
 import { useApp } from '../../context/AppContext';
 import { formatarMoeda } from '../../lib/contratos';
@@ -22,8 +22,18 @@ const formatarData = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('
  * um novo. O mesmo PRD não pode ser inserido duas vezes (trava no banco).
  */
 export default function PainelPrds({ contratoId, processoId }: Props) {
-  const { prds, processos, empenhos, contratos, usuarioAtual } = useApp();
+  const { prds, processos, empenhos, contratos, usuarioAtual, deletePrd } = useApp();
   const [aberto, setAberto] = useState(false);
+  const [editando, setEditando] = useState<string | null>(null);
+
+  const excluir = async (id: string, numero: string, fonte?: string) => {
+    if (!window.confirm(`Excluir o PRD ${numero}${fonte ? ` (${fonte})` : ''}? Esta ação não pode ser desfeita (fica no registro de auditoria).`)) return;
+    try {
+      await deletePrd(id);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Não foi possível excluir o PRD.');
+    }
+  };
 
   const processo = processoId ? processos.find((p) => p.id === processoId) : undefined;
   const contratoDoProcesso = processo ? contratos.find((c) => c.pae === processo.numero_processo) : undefined;
@@ -34,6 +44,7 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
 
   const pode = podeRegistrarPrd(usuarioAtual?.perfil);
   const total = lista.length;
+  const ehMaster = usuarioAtual?.perfil === 'master';
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4" data-testid="painel-prds">
@@ -59,7 +70,22 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
                   <span>{p.valor !== undefined && p.valor !== null ? formatarMoeda(p.valor) : ''}{p.estimativo ? ' (estimativo)' : ''}</span>
                   {p.validade && <span className="text-gray-500">até {formatarData(p.validade)}</span>}
                   {p.paeOrigem && <span className="text-gray-500">PAE {p.paeOrigem}</span>}
+                  {pode && p.origem === 'registro' && (
+                    <span className="ml-auto inline-flex items-center gap-3">
+                      <button type="button" onClick={() => setEditando(p.id)} className="inline-flex items-center text-xs text-gray-600 hover:text-red-700" title="Editar valor, validade e PAE do PRD">
+                        <Pencil className="h-3.5 w-3.5 mr-1" />Editar
+                      </button>
+                      {ehMaster && (
+                        <button type="button" onClick={() => excluir(p.id, p.numero, p.fonte)} className="inline-flex items-center text-xs text-gray-600 hover:text-red-700" title="Excluir o PRD (só Master)">
+                          <Trash2 className="h-3.5 w-3.5 mr-1" />Excluir
+                        </button>
+                      )}
+                    </span>
+                  )}
                 </div>
+                {pode && p.origem === 'antigo' && (
+                  <p className="mt-0.5 text-xs text-gray-500">PRD digitado no processo ou na NE: corrija-o lá (ou registre-o aqui para poder editá-lo).</p>
+                )}
                 {origens.length > 0 && (
                   <div className="mt-0.5 text-xs text-gray-600 flex flex-wrap gap-x-4 gap-y-0.5">
                     {origens.map((o) => (
@@ -80,6 +106,7 @@ export default function PainelPrds({ contratoId, processoId }: Props) {
           })}
         </ul>
       )}
+      {editando && <EditarPrdModal id={editando} onFechar={() => setEditando(null)} />}
       {aberto && <NovoPrdModal contratoId={idContrato} processoId={idProcesso} onFechar={() => setAberto(false)} />}
     </div>
   );
@@ -164,6 +191,75 @@ export function NovoPrdModal({ contratoId, processoId, onFechar, onRegistrado }:
         <div className="mt-5 flex justify-end gap-3">
           <button type="button" onClick={onFechar} className="bg-white py-2 px-4 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
           <button type="submit" disabled={salvando} className="py-2 px-4 rounded-md text-sm font-medium text-white bg-red-700 hover:bg-red-800 disabled:bg-gray-400">{salvando ? 'Salvando...' : 'Registrar PRD'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Edita o que pode mudar num PRD registrado: valor, estimativo, validade e PAE. Número e fonte formam a chave (trava de duplicidade) e não mudam. */
+export function EditarPrdModal({ id, onFechar }: { id: string; onFechar: () => void }) {
+  const { prds, updatePrd } = useApp();
+  const prd = prds.find((p) => p.id === id);
+  const [valor, setValor] = useState(prd ? String(prd.valor).replace('.', ',') : '');
+  const [estimativo, setEstimativo] = useState(prd?.estimativo ?? false);
+  const [validade, setValidade] = useState(prd?.validade ?? '');
+  const [pae, setPae] = useState(prd?.paeOrigem ?? '');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  if (!prd) return null;
+
+  const salvar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErro(null);
+    const valorNumero = Number(valor.replace(/\./g, '').replace(',', '.'));
+    if (valor.trim() === '' || Number.isNaN(valorNumero) || valorNumero < 0) return setErro('Informe o valor do PRD (use 1,00 se for simbólico).');
+    setSalvando(true);
+    try {
+      await updatePrd(id, { valor: valorNumero, estimativo, validade, paeOrigem: pae.trim() });
+      onFechar();
+    } catch (erroSalvar) {
+      setErro(erroSalvar instanceof Error ? erroSalvar.message : 'Não foi possível salvar o PRD.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-500 bg-opacity-75" onClick={onFechar}>
+      <form onSubmit={salvar} className="relative bg-white rounded-lg shadow-xl w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-medium text-gray-900">Editar PRD {prd.numero} ({prd.fonte})</h3>
+            <p className="text-sm text-gray-500">O número e a fonte não mudam. Para corrigi-los, o Master exclui o PRD e registra de novo.</p>
+          </div>
+          <button type="button" onClick={onFechar} className="text-gray-400 hover:text-gray-500" aria-label="Fechar"><X className="w-5 h-5" /></button>
+        </div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="edit-prd-valor" className="block text-sm font-medium text-gray-700">Valor (R$)</label>
+              <input id="edit-prd-valor" value={valor} onChange={(e) => setValor(e.target.value)} className={CLASSE_INPUT} />
+            </div>
+            <div>
+              <label htmlFor="edit-prd-validade" className="block text-sm font-medium text-gray-700">Validade</label>
+              <input id="edit-prd-validade" type="date" value={validade} onChange={(e) => setValidade(e.target.value)} className={CLASSE_INPUT} />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <input type="checkbox" checked={estimativo} onChange={(e) => setEstimativo(e.target.checked)} className="h-4 w-4 text-red-600 border-gray-300 rounded" />
+            Valor estimativo (as faturas são cobertas por Notas de Reforço)
+          </label>
+          <div>
+            <label htmlFor="edit-prd-pae" className="block text-sm font-medium text-gray-700">PAE do PRD (opcional)</label>
+            <input id="edit-prd-pae" value={pae} onChange={(e) => setPae(e.target.value)} className={CLASSE_INPUT} />
+          </div>
+        </div>
+        {erro && <p className="mt-3 text-sm text-red-600" role="alert">{erro}</p>}
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onFechar} className="bg-white py-2 px-4 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
+          <button type="submit" disabled={salvando} className="py-2 px-4 rounded-md text-sm font-medium text-white bg-red-700 hover:bg-red-800 disabled:bg-gray-400">{salvando ? 'Salvando...' : 'Salvar'}</button>
         </div>
       </form>
     </div>
