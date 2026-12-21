@@ -1,7 +1,8 @@
-import { FilePlus, FileText, Landmark, Users, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, FilePlus, FileText, Landmark, Users, type LucideIcon } from 'lucide-react';
 
 export type AbaContratos =
   | 'contratos'
+  | 'concluidos'
   | 'pregoes'
   | 'inexigibilidades'
   | 'dispensas'
@@ -60,6 +61,20 @@ export const MENU_ABAS: DefinicaoAba[] = [
     textClass: 'text-emerald-500',
     textThemeClass: 'text-emerald-800',
     textNumClass: 'text-emerald-900',
+  },
+  {
+    // Contratos marcados como concluídos saem da lista geral e ficam neste card.
+    id: 'concluidos',
+    nome: 'Concluídos',
+    icone: CheckCircle2,
+    color: 'slate-500',
+    bgClass: 'bg-slate-50/50',
+    borderLClass: 'border-l-slate-500',
+    ringClass: 'ring-slate-500',
+    borderClass: 'border-slate-200',
+    textClass: 'text-slate-500',
+    textThemeClass: 'text-slate-800',
+    textNumClass: 'text-slate-900',
   },
   {
     id: 'adesoes',
