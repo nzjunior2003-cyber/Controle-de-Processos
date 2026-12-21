@@ -145,3 +145,17 @@ export function listarPrdsDoContrato(
     .forEach((e) => juntar(`emp-${e.id}`, e.prd!, fonteContrato, e.prdValor, e.prdValidade));
   return [...antigos, ...registrados];
 }
+
+/**
+ * Um PRD em uso por uma NE de origem do contrato não pode ser excluído (as Notas
+ * de Reforço e os pagamentos dependem dele). Devolve a mensagem de bloqueio, ou null.
+ */
+export function prdEmUso(
+  prd: Pick<PrdRegistro, 'numero' | 'contratoId'>,
+  empenhos: Pick<Empenho, 'contratoId' | 'tipo' | 'prd' | 'numero'>[],
+): string | null {
+  if (!prd.contratoId) return null;
+  const nes = empenhos.filter((e) => e.contratoId === prd.contratoId && e.tipo === 'origem' && normalizarPrd(e.prd ?? '') === prd.numero);
+  if (nes.length === 0) return null;
+  return `O PRD ${prd.numero} está em uso pela NE original ${nes.map((n) => n.numero).join(', ')}. Corrija ou exclua a NE antes de excluir o PRD.`;
+}

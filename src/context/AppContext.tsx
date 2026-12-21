@@ -84,7 +84,7 @@ import {
   type AcaoAuditoria,
 } from '../lib/auditoria';
 import { ERRO_MATRICULA_NAO_ENCONTRADA } from '../lib/militares';
-import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado } from '../lib/prds';
+import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, chavePrd, exercicioDoPrd, normalizarPrd, prdDuplicado, prdEmUso } from '../lib/prds';
 import {
   Processo,
   Setor,
@@ -264,6 +264,7 @@ interface AppContextData {
   excluirCodigoCatalogo: (campo: CampoOrcamentario, codigo: string) => Promise<void>;
   /** Registra um PRD (Apoio, Financeiro ou Master). Recusa PRD já cadastrado (aqui e nas Rules). */
   addPrd: (dados: { numero: string; fonte: string; valor: number; estimativo: boolean; validade?: string; paeOrigem?: string; processoId?: string; contratoId?: string }) => Promise<string>;
+  deletePrd: (id: string) => Promise<void>;
   updatePrd: (id: string, dados: Partial<Pick<PrdRegistro, 'valor' | 'estimativo' | 'validade' | 'paeOrigem' | 'processoId' | 'contratoId'>>) => Promise<void>;
   addEmpenho: (dados: Omit<Empenho, 'id' | 'criado_em' | 'atualizado_em'>) => Promise<string>;
   updateEmpenho: (id: string, dados: Partial<Empenho>) => Promise<void>;
@@ -2438,6 +2439,21 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [atualizarEm, registrarAuditoria, prds],
   );
 
+  // Só o Master exclui PRD (as Rules também exigem); PRD em uso por uma NE de origem fica protegido.
+  const deletePrd = useCallback(
+    async (id: string) => {
+      if (usuarioAtual?.perfil !== 'master') throw new Error('Só o Master pode excluir um PRD.');
+      const anterior = prds.find((p) => p.id === id);
+      if (!anterior) throw new Error('PRD não encontrado.');
+      const bloqueio = prdEmUso(anterior, empenhos);
+      if (bloqueio) throw new Error(bloqueio);
+      const db = requireDb();
+      await deleteDoc(doc(db, 'prds', id));
+      await registrarAuditoria('prds', id, 'DELETE', {}, anterior);
+    },
+    [prds, empenhos, usuarioAtual, registrarAuditoria],
+  );
+
   // Uma NE em uso por algum pagamento não pode ser apagada (o pagamento ficaria
   // apontando pra uma NE que não existe mais); arquive o pagamento antes.
   const deleteEmpenho = useCallback(
@@ -2612,6 +2628,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       deleteDotacao,
       addPrd,
       updatePrd,
+      deletePrd,
       addEmpenho,
       updateEmpenho,
       deleteEmpenho,
@@ -2708,6 +2725,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addUnidadeDemandante,
       addPrd,
       updatePrd,
+      deletePrd,
       addEmpenho,
       updateEmpenho,
       deleteEmpenho,

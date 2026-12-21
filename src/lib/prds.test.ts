@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chavePrd, exercicioDoPrd, listarPrdsDoContrato, normalizarPrd, prdDuplicado, slugFonte, type FontesPrd } from './prds';
+import { chavePrd, exercicioDoPrd, listarPrdsDoContrato, normalizarPrd, prdDuplicado, prdEmUso, slugFonte, type FontesPrd } from './prds';
 
 const vazio: FontesPrd = { prds: [], processos: [], empenhos: [], contratos: [{ id: 'c1', numero: '133/2024', empresa: 'WEBTRIP' }] };
 
@@ -74,5 +74,18 @@ describe('listarPrdsDoContrato', () => {
       prds: [{ id: '10-2026-tesouro', numero: '10/2026', fonte: 'TESOURO', exercicio: 2026, valor: 1, estimativo: true, contratoId: 'c1', criado_por: 'u', criado_em: '2026-02-01', atualizado_em: '' }, { id: '10-2026-febom', numero: '10/2026', fonte: 'FEBOM', exercicio: 2026, valor: 9, estimativo: false, contratoId: 'c1', criado_por: 'u', criado_em: '2026-03-01', atualizado_em: '' }],
     });
     expect(l.map((p) => `${p.numero} ${p.fonte ?? ''} ${p.origem}`)).toEqual(['64/2026 TESOURO antigo', '10/2026 TESOURO registro', '10/2026 FEBOM registro']);
+  });
+});
+
+describe('PRD: exclusão protegida', () => {
+  const ne = { contratoId: 'c1', tipo: 'origem' as const, prd: 'PRD 010/2026', numero: '2026NE001' };
+  it('bloqueia quando uma NE de origem do contrato usa o PRD', () => {
+    expect(prdEmUso({ numero: '10/2026', contratoId: 'c1' }, [ne])).toContain('2026NE001');
+  });
+  it('libera quando ninguém usa (outro número, outro contrato ou NE de reforço)', () => {
+    expect(prdEmUso({ numero: '11/2026', contratoId: 'c1' }, [ne])).toBeNull();
+    expect(prdEmUso({ numero: '10/2026', contratoId: 'c2' }, [ne])).toBeNull();
+    expect(prdEmUso({ numero: '10/2026', contratoId: 'c1' }, [{ ...ne, tipo: 'reforco' as never }])).toBeNull();
+    expect(prdEmUso({ numero: '10/2026' }, [ne])).toBeNull();
   });
 });
