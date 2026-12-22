@@ -23,6 +23,7 @@ import { valorUtilizadoNaArp } from '../lib/arp';
 import PaesAcessoriosCard from '../components/PaesAcessoriosCard';
 import CartaoFluxoCompras from '../components/processo/CartaoFluxoCompras';
 import MapaFluxoDoProcesso from '../components/processo/MapaFluxoDoProcesso';
+import { useHistoricoEstadas } from '../hooks/useHistoricoEstadas';
 import { useMedianasEtapas } from '../hooks/useMedianasEtapas';
 import { podeConfirmarFluxo } from '../lib/confirmacaoFluxo';
 import DotacaoOrcamentariaEditor from '../components/processo/DotacaoOrcamentariaEditor';
@@ -48,6 +49,7 @@ export default function DetalheProcesso() {
   const [salvandoDotacoes, setSalvandoDotacoes] = useState(false);
 
   const medianas = useMedianasEtapas();
+  const estadasDoProcesso = useHistoricoEstadas(id, estadasProcesso);
   const processo = processos.find(p => p.id === id);
   if (!processo) {
     return <div className="p-6">Processo não encontrado.</div>;
@@ -155,7 +157,7 @@ export default function DetalheProcesso() {
   const localizacaoAtual = localizacaoEfetiva(processo, (setorId) => setores.find(s => s.id === setorId)?.sigla);
 
   const linhaDoTempo = montarLinhaDoTempo(
-    estadasProcesso.filter(e => e.processo_id === processo.id),
+    estadasDoProcesso,
   );
   // Tempo Total = dias entre a Data de Cadastro e a conclusão/contratação
   // (ou hoje, se ainda estiver em andamento) — não o somatório das estadas.
@@ -298,7 +300,7 @@ export default function DetalheProcesso() {
       {usuarioAtual && (
         <CartaoFluxoCompras
           processo={processo}
-          tramitacoes={estadasProcesso.filter((e) => e.processo_id === processo.id)}
+          tramitacoes={estadasDoProcesso}
           podeEditar={podeConfirmarFluxo(usuarioAtual.perfil)}
           usuarioId={usuarioAtual.id}
           configPrazos={configPrazos}
@@ -311,7 +313,7 @@ export default function DetalheProcesso() {
       {usuarioAtual && (
         <MapaFluxoDoProcesso
           processo={processo}
-          tramitacoes={estadasProcesso.filter((e) => e.processo_id === processo.id)}
+          tramitacoes={estadasDoProcesso}
           podeEditar={podeConfirmarFluxo(usuarioAtual.perfil)}
           usuarioId={usuarioAtual.id}
           onSalvar={(campos) => updateProcesso(processo.id, campos)}
