@@ -23,6 +23,7 @@ import { valorUtilizadoNaArp } from '../lib/arp';
 import PaesAcessoriosCard from '../components/PaesAcessoriosCard';
 import CartaoFluxoCompras from '../components/processo/CartaoFluxoCompras';
 import MapaFluxoDoProcesso from '../components/processo/MapaFluxoDoProcesso';
+import { nomeDoAgente } from '../lib/agentes';
 import { useHistoricoEstadas } from '../hooks/useHistoricoEstadas';
 import { useMedianasEtapas } from '../hooks/useMedianasEtapas';
 import { podeConfirmarFluxo } from '../lib/confirmacaoFluxo';
@@ -305,7 +306,7 @@ export default function DetalheProcesso() {
           usuarioId={usuarioAtual.id}
           configPrazos={configPrazos}
           medianas={medianas}
-          nomeConfirmador={usuarios.find((u) => u.id === processo.etapaConfirmadaPor)?.nome}
+          nomeConfirmador={usuarios.find((u) => u.id === processo.etapaConfirmadaPor)?.nome ?? nomeDoAgente(processo.etapaConfirmadaPor)}
           onSalvar={(campos) => updateProcesso(processo.id, campos)}
         />
       )}
