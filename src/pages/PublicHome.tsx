@@ -4,29 +4,9 @@ import { Search, LogIn, PieChart as PieChartIcon, FileText, FileCheck2, X } from
 import { useApp } from '../context/AppContext';
 import { getDb } from '../lib/firebase';
 import { formatarMoeda } from '../lib/contratos';
+import { itensDaBuscaPublica, type ItemBuscaPublica } from '../lib/buscaPublica';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import LoginModal from '../components/LoginModal';
-
-interface ItemBuscaPublica {
-  id: string;
-  tipo: 'processo' | 'contrato';
-  numero: string;
-  objeto: string;
-  empresa?: string;
-  // Campos extras de processo
-  setorAtual?: string | null;
-  andamento?: string | null;
-  fonte?: string | null;
-  naturezaDespesa?: string | null;
-  valorEstimado?: number | null;
-  diasNoSetorAtual?: number | null;
-  // Campos extras de contrato
-  valorGlobal?: number | null;
-  saldoAtualFinanceiro?: number | null;
-  fiscalTitular?: string | null;
-  inicioVigencia?: string | null;
-  fimVigencia?: string | null;
-}
 
 function formatarData(data?: string | null): string {
   if (!data) return '—';
@@ -57,9 +37,7 @@ export default function PublicHome() {
         if (!db) throw new Error('Firebase não configurado.');
         const snapshot = await getDocs(collection(db, 'busca_publica'));
         if (cancelado) return;
-        setIndice(
-          snapshot.docs.map((doc) => ({ id: doc.id, ...(doc.data() as Omit<ItemBuscaPublica, 'id'>) })),
-        );
+        setIndice(itensDaBuscaPublica(snapshot.docs.map((doc) => ({ id: doc.id, dados: doc.data() }))));
       } catch (erro) {
         if (!cancelado) setErroIndice('Não foi possível carregar os dados de consulta pública no momento.');
         console.error('Erro ao carregar índice de busca pública:', erro);
