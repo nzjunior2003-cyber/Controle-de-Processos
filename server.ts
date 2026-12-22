@@ -7,6 +7,7 @@ import multer from "multer";
 import { google } from "googleapis";
 import { resolverEmailPorMatricula } from "./server/matricula";
 import { criarFonteFirestore } from "./server/agente/firestoreRest";
+import { criarFonteEscrita } from "./server/agente/escritaRest";
 import { criarRotasAgente } from "./server/agente/rotas";
 import dotenv from "dotenv";
 import webpush from "web-push";
@@ -313,8 +314,9 @@ async function startServer() {
     message: { error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." },
   });
   app.use("/api", limiteGeral);
-  // API/MCP somente leitura para agentes (token próprio; sem credencial configurada responde 503).
-  app.use(criarRotasAgente({ fonte: criarFonteFirestore() }));
+  // API/MCP para agentes (token próprio; sem credencial configurada responde 503). Gravar exige outra
+  // credencial e a permissão no token (ver server/agente/escrita.ts).
+  app.use(criarRotasAgente({ fonte: criarFonteFirestore(), fonteEscrita: criarFonteEscrita() }));
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });

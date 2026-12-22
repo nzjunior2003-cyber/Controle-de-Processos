@@ -66,8 +66,8 @@ export function montarConsulta(colecao: string, filtros: Filtro[] = []): Record<
 
 interface ContaServico { project_id: string; client_email: string; private_key: string }
 
-function lerConta(): ContaServico | null {
-  const bruto = process.env.FIREBASE_LEITURA_JSON;
+/** Conta de serviço em JSON (uma linha) ou base64; `null` se ausente ou inválida. */
+export function lerConta(bruto: string | undefined): ContaServico | null {
   if (!bruto) return null;
   try {
     const txt = bruto.trim().startsWith("{") ? bruto : Buffer.from(bruto, "base64").toString("utf-8");
@@ -80,7 +80,7 @@ function lerConta(): ContaServico | null {
 
 /** `null` quando o servidor não tem a credencial de leitura configurada. */
 export function criarFonteFirestore(): FonteDados | null {
-  const conta = lerConta();
+  const conta = lerConta(process.env.FIREBASE_LEITURA_JSON);
   if (!conta) return null;
   const auth = new google.auth.GoogleAuth({
     credentials: { client_email: conta.client_email, private_key: conta.private_key },
