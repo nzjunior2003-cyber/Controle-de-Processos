@@ -20,6 +20,7 @@ import { readFileSync } from 'fs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { differenceInDays } from 'date-fns';
+import { dividirEmBlocos } from './blocos-busca-publica.mjs';
 
 const CREDENCIAIS_PATH = process.env.GOOGLE_APPLICATION_CREDENTIALS;
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID;
@@ -103,11 +104,13 @@ async function main() {
     });
   });
 
-  const idsAtuais = new Set(atualSnap.docs.map((doc) => doc.id));
-  const idsRemovidos = [...idsAtuais].filter((id) => !esperados.has(id));
+  // Grava poucos documentos com muitos registros cada (uma leitura por bloco, não por registro).
+  // Os blocos entram antes das exclusões: a página nunca fica sem dados no meio da troca.
+  const blocos = new Map(dividirEmBlocos(esperados));
+  const idsRemovidos = atualSnap.docs.map((doc) => doc.id).filter((id) => !blocos.has(id));
   const operacoes = [];
 
-  for (const [id, dados] of esperados) {
+  for (const [id, dados] of blocos) {
     operacoes.push((lote) => lote.set(db.collection('busca_publica').doc(id), dados));
   }
   for (const id of idsRemovidos) {
@@ -117,7 +120,7 @@ async function main() {
   await aplicarEmLotes(db, operacoes);
 
   console.log(
-    `Índice público atualizado: ${esperados.size} registro(s) (${processosSnap.size} processo(s), ${contratosSnap.size} contrato(s)), ${idsRemovidos.length} removido(s) por não existirem mais.`,
+    `Índice público atualizado: ${esperados.size} registro(s) em ${blocos.size} bloco(s) (${processosSnap.size} processo(s), ${contratosSnap.size} contrato(s)), ${idsRemovidos.length} documento(s) antigo(s) removido(s).`,
   );
 }
 
