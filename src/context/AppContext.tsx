@@ -145,6 +145,7 @@ interface AppContextData {
   usuarios: Usuario[];
   processos: Processo[];
   pcas: PCA[];
+  /** Só as estadas EM CURSO (data_fim nula). O histórico de um processo vem de `useHistoricoEstadas`. */
   estadasProcesso: EstadaProcesso[];
   alertas: Alerta[];
   pareceres: Parecer[];
@@ -302,8 +303,21 @@ const SETORES: Setor[] = [
 
 const AppContext = createContext<AppContextData>({} as AppContextData);
 
+/** Filtro de igualdade aplicado no servidor (só os documentos que batem são lidos e contam na cota). */
+interface FiltroIgualdade {
+  campo: string;
+  valor: string | null;
+}
+
+/** Só a estada em curso de cada processo. Constante: a assinatura não é refeita a cada render. */
+const SO_ESTADAS_EM_CURSO: FiltroIgualdade = { campo: 'data_fim', valor: null };
+
 /** Assina uma coleção do Firestore em tempo real (somente quando autenticado). */
-function useColecaoCarregada<T extends { id: string }>(nome: string, ativo: boolean): { dados: T[]; carregado: boolean } {
+function useColecaoCarregada<T extends { id: string }>(
+  nome: string,
+  ativo: boolean,
+  filtro?: FiltroIgualdade,
+): { dados: T[]; carregado: boolean } {
   const [dados, setDados] = useState<T[]>([]);
   const [carregado, setCarregado] = useState(false);
 
@@ -315,15 +329,23 @@ function useColecaoCarregada<T extends { id: string }>(nome: string, ativo: bool
       return;
     }
 
+    let primeiraEntrega = true;
     const cancelar = onSnapshot(
-      collection(db, nome),
+      filtro ? query(collection(db, nome), where(filtro.campo, '==', filtro.valor)) : collection(db, nome),
+      // Sem isto, quando o cache já está em dia, o Firestore não avisa que o servidor confirmou os
+      // dados e `carregado` ficaria falso (não gera leituras a mais).
+      { includeMetadataChanges: true },
       (snapshot) => {
-        setDados(
-          snapshot.docs.map((documento) => ({
-            ...(documento.data() as object),
-            id: documento.id,
-          })) as T[],
-        );
+        // Avisos só de metadados não mudam os dados: evita redesenhar as telas à toa.
+        if (primeiraEntrega || snapshot.docChanges().length > 0) {
+          setDados(
+            snapshot.docs.map((documento) => ({
+              ...(documento.data() as object),
+              id: documento.id,
+            })) as T[],
+          );
+        }
+        primeiraEntrega = false;
         // Só vale como "carregado" depois que o servidor respondeu (a primeira entrega pode vir do cache, incompleta).
         if (!snapshot.metadata.fromCache) setCarregado(true);
       },
@@ -333,7 +355,7 @@ function useColecaoCarregada<T extends { id: string }>(nome: string, ativo: bool
     );
 
     return () => cancelar();
-  }, [nome, ativo]);
+  }, [nome, ativo, filtro]);
 
   return { dados, carregado };
 }
@@ -495,7 +517,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       ),
     [processosBrutos],
   );
-  const estadasProcesso = useColecao<EstadaProcesso>('estadas_processo', isAuthenticated);
+  const { dados: estadasProcesso, carregado: estadasCarregadas } = useColecaoCarregada<EstadaProcesso>(
+    'estadas_processo',
+    isAuthenticated,
+    SO_ESTADAS_EM_CURSO,
+  );
   const pcas = useColecao<PCA>('pcas', isAuthenticated);
   const alertas = useColecao<Alerta>('alertas', isAuthenticated);
   const pareceres = useColecao<Parecer>('pareceres', isAuthenticated);
@@ -937,7 +963,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const syncProcessosDaPlanilha = useCallback(
     async (url: string, opcoes?: { ignorarTrava?: boolean }) => {
       // Sincronizar com a lista ainda vazia faria o sistema achar que nenhum processo existe e criar tudo de novo.
-      if (!processosCarregados) {
+      // Sem as estadas em curso, abriria uma estada repetida para cada processo.
+      if (!processosCarregados || !estadasCarregadas) {
         throw new Error('Os dados do sistema ainda estão carregando. Aguarde alguns segundos e tente de novo.');
       }
       const db = requireDb();
@@ -1190,7 +1217,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       return { criados, atualizados, ignorados: linhas.length - validas.length, semLinha };
     },
-    [processos, processosCarregados, sincronizarEstada, dispararNotificacoesProcesso],
+    [processos, processosCarregados, estadasCarregadas, sincronizarEstada, dispararNotificacoesProcesso],
   );
 
   /**

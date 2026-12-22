@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import { useColecaoSob } from '../../hooks/useColecaoSob';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { PieChart, Pie, Cell, Legend } from 'recharts';
 import {
@@ -7,6 +8,7 @@ import {
   calcularMediaDiasPorLocalizacao,
   calcularMediaDiasPorRito,
   localizacaoEfetiva,
+  type EstadaProcesso,
 } from '../../lib/fluxoProcesso';
 
 const TOOLTIP_STYLE = {
@@ -16,7 +18,9 @@ const TOOLTIP_STYLE = {
 };
 
 export default function DashboardApoio() {
-  const { processos, setores, estadasProcesso } = useApp();
+  const { processos, setores } = useApp();
+  // As médias precisam do histórico completo: lido só enquanto este painel está aberto.
+  const estadasProcesso = useColecaoSob<EstadaProcesso>('estadas_processo', true);
 
   const total = processos.length;
   const concluidos = processos.filter(p => p.status === 'concluido').length;
