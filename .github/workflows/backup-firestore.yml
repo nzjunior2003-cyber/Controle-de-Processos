@@ -32,6 +32,8 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: /tmp/firebase-sa.json
           FIREBASE_PROJECT_ID: controle-de-procesos
+          # Logs (~2.400 leituras) só aos domingos; no disparo manual entram sempre.
+          BACKUP_INCLUIR_LOGS: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
           DRIVE_BACKUP_FOLDER_ID: ${{ secrets.DRIVE_BACKUP_FOLDER_ID }}
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}

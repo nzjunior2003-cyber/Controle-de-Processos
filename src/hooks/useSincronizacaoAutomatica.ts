@@ -3,6 +3,7 @@ import { doc, runTransaction } from 'firebase/firestore';
 import { useApp } from '../context/AppContext';
 import { getDb } from '../lib/firebase';
 import { URL_PLANILHA_CONTRATOS, URL_PLANILHA_PROCESSOS } from '../lib/csv';
+import { TravaSincronizacaoError } from '../lib/travaSincronizacao';
 
 const INTERVALO_MS = 5 * 60 * 1000;
 // Dá tempo das coleções (processos, estadas, contratos) chegarem do
@@ -69,7 +70,8 @@ export function useSincronizacaoAutomatica() {
               await atual.current.syncProcessosDaPlanilha(URL_PLANILHA_PROCESSOS);
             }
           } catch (erro) {
-            console.error('Sincronização automática de processos falhou:', erro);
+            // A trava de segurança já avisa na tela de Apoio; não é uma falha.
+            if (!(erro instanceof TravaSincronizacaoError)) console.error('Sincronização automática de processos falhou:', erro);
           }
         }
         if (podeContratos) {

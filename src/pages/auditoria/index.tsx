@@ -40,8 +40,10 @@ export default function Auditoria() {
   const { usuarioAtual } = useApp();
   // Só esta tela usa os logs (e só o master pode lê-los): assina aqui, não no contexto global.
   const ehMaster = usuarioAtual?.perfil === 'master';
-  const logsAuditoria = useColecaoSob<LogAuditoria>('logs_auditoria', ehMaster);
-  const logsAcesso = useColecaoSob<LogAcesso>('logs_acesso', ehMaster);
+  // Lê só os registros mais recentes (cada documento lido conta na cota diária do Firestore).
+  const opcoesLogs = { ordenarPor: 'dataHora', limite: LIMITE_LINHAS };
+  const logsAuditoria = useColecaoSob<LogAuditoria>('logs_auditoria', ehMaster, opcoesLogs);
+  const logsAcesso = useColecaoSob<LogAcesso>('logs_acesso', ehMaster, opcoesLogs);
 
   const [aba, setAba] = useState<'dados' | 'acesso'>('dados');
   const [filtroColecao, setFiltroColecao] = useState('');

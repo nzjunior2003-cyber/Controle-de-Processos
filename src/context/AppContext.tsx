@@ -114,6 +114,7 @@ import {
 } from '../types';
 import { idItemCatalogo, normalizarCodigoOrcamentario, trocarCodigoNaFicha, trocarCodigoNasClassificacoes } from '../lib/orcamento';
 import { resolverAndamento } from '../lib/andamentoProcesso';
+import { avaliarTrava, TravaSincronizacaoError } from '../lib/travaSincronizacao';
 import { idAjusteRito, type AjusteRito } from '../lib/ajustesRito';
 import type { ConfigPrazos } from '../lib/prazosFluxo';
 import {
@@ -218,7 +219,10 @@ interface AppContextData {
   syncPcasFromPublicUrl: (url: string) => Promise<void>;
   syncProcessosDaPlanilha: (
     url: string,
+    opcoes?: { ignorarTrava?: boolean },
   ) => Promise<{ criados: number; atualizados: number; ignorados: number; semLinha: number }>;
+  /** Motivo pelo qual a última sincronização foi parada pela trava de segurança (nada foi gravado); null se não houve. */
+  travaSincronizacao: string | null;
   /** Processos do sistema sem linha na planilha na última sincronização; null enquanto não sincronizou nesta sessão. */
   processosSemLinha: number | null;
   syncContratosDaPlanilha: (
@@ -479,6 +483,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const { dados: processosBrutos, carregado: processosCarregados } = useColecaoCarregada<Processo>('processos', isAuthenticated);
   // Processos do sistema sem linha na planilha na última sincronização (null = ainda não sincronizou nesta sessão).
   const [processosSemLinha, setProcessosSemLinha] = useState<number | null>(null);
+  const [travaSincronizacao, setTravaSincronizacao] = useState<string | null>(null);
   // Todo o sistema enxerga o rito pelo nome canônico (ritos unificados — ver
   // src/lib/ritosProcessuais.ts), mesmo que o documento ainda guarde um nome
   // antigo ou a grafia da planilha; o documento é regravado com o nome
@@ -930,7 +935,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const syncProcessosDaPlanilha = useCallback(
-    async (url: string) => {
+    async (url: string, opcoes?: { ignorarTrava?: boolean }) => {
       // Sincronizar com a lista ainda vazia faria o sistema achar que nenhum processo existe e criar tudo de novo.
       if (!processosCarregados) {
         throw new Error('Os dados do sistema ainda estão carregando. Aguarde alguns segundos e tente de novo.');
@@ -971,6 +976,29 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       // `processos` não reflete o que este mesmo lote cria; o id fixo de cada linha evita cópias).
       const processoDaLinha = atribuirProcessosAsLinhas(processos, validas);
       const linhasPorPae = contarLinhasPorPrincipal(validas);
+
+      // Trava de segurança: antes de gravar qualquer coisa, confere se a planilha não trouxe uma
+      // mudança em massa de andamento (ou texto gigante). Se trouxe, para e avisa; o master decide.
+      if (!opcoes?.ignorarTrava) {
+        const instante = new Date().toISOString();
+        let andamentosAlterados = 0;
+        let maiorAndamento = 0;
+        validas.forEach((dados, indice) => {
+          maiorAndamento = Math.max(maiorAndamento, (dados.andamento ?? '').trim().length);
+          const existente = processoDaLinha[indice];
+          if (!existente) return;
+          const resolucao = resolverAndamento(existente, dados.andamento, instante);
+          if (resolucao.origem === 'planilha' && resolucao.valor !== (existente.andamento ?? '').trim()) {
+            andamentosAlterados++;
+          }
+        });
+        const trava = avaliarTrava({ totalProcessos: processos.length, andamentosAlterados, maiorAndamento });
+        if (trava.bloqueada) {
+          setTravaSincronizacao(trava.motivo ?? 'Mudança fora do normal na planilha.');
+          throw new TravaSincronizacaoError(trava.motivo ?? 'Mudança fora do normal na planilha.');
+        }
+      }
+      setTravaSincronizacao(null);
       // Nº de ordem que o lote principal já deu a processos existentes (os demais, sem número, são tratados depois).
       const ordemDoLote = new Map<string, number>();
       const mudancasDeLocalizacao: Array<{
@@ -2596,6 +2624,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       syncPcasFromPublicUrl,
       syncProcessosDaPlanilha,
       processosSemLinha,
+      travaSincronizacao,
       syncContratosDaPlanilha,
       updateUsuario,
       addUsuario,
@@ -2690,6 +2719,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       syncPcasFromPublicUrl,
       syncProcessosDaPlanilha,
       processosSemLinha,
+      travaSincronizacao,
       syncContratosDaPlanilha,
       updateUsuario,
       addUsuario,

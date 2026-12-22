@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { Search, Filter, AlertCircle, FileCheck2, FilePlus, Clock, Database, List, RefreshCw, ArrowUp, ArrowDown, ArrowUpDown, ListChecks, Stethoscope, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { differenceInDays, format } from 'date-fns';
 import { formatarMoeda } from '../lib/contratos';
+import { TravaSincronizacaoError } from '../lib/travaSincronizacao';
 import IntegracaoPCA from './IntegracaoPCA';
 import StatusRobo from '../components/StatusRobo';
 import { limparClassificacoes, descricaoDoCodigo } from '../lib/orcamento';
@@ -121,7 +122,7 @@ function guardarPosicaoLista(posicao: PosicaoLista) {
 }
 
 export default function Aquisicoes() {
-  const { processos, setores, estadasProcesso, configPrazos, usuarioAtual, syncProcessosDaPlanilha, processosSemLinha, contratos, procedimentos } = useApp();
+  const { processos, setores, estadasProcesso, configPrazos, usuarioAtual, syncProcessosDaPlanilha, processosSemLinha, travaSincronizacao, contratos, procedimentos } = useApp();
   const estadasPorProcesso = useMemo(() => agruparEstadasPorProcesso(estadasProcesso), [estadasProcesso]);
   // Situação do prazo (primeiro marco ainda não atingido) de cada processo — usada no selo e no filtro.
   const situacaoPrazoPorProcesso = useMemo(() => {
@@ -275,10 +276,10 @@ export default function Aquisicoes() {
 
   const isMasterOrApoio = usuarioAtual?.perfil === 'master' || usuarioAtual?.perfil === 'apoio';
 
-  const handleSincronizar = async () => {
+  const handleSincronizar = async (ignorarTrava = false) => {
     setSincronizando(true);
     try {
-      const resultado = await syncProcessosDaPlanilha(URL_PLANILHA_PROCESSOS);
+      const resultado = await syncProcessosDaPlanilha(URL_PLANILHA_PROCESSOS, { ignorarTrava });
       alert(
         `Sincronização concluída: ${resultado.criados} processo(s) novo(s), ` +
           `${resultado.atualizados} atualizado(s)` +
@@ -286,6 +287,19 @@ export default function Aquisicoes() {
           (resultado.semLinha > 0 ? `\n\nAtenção: ${resultado.semLinha} processo(s) do sistema não têm mais linha na planilha.` : ''),
       );
     } catch (erro) {
+      if (erro instanceof TravaSincronizacaoError) {
+        // Nada foi gravado. Só o master pode mandar seguir mesmo assim.
+        if (
+          usuarioAtual?.perfil === 'master' &&
+          window.confirm(`Sincronização parada por segurança:\n\n${erro.motivo}\n\nConfira a planilha. Deseja sincronizar mesmo assim?`)
+        ) {
+          setSincronizando(false);
+          await handleSincronizar(true);
+          return;
+        }
+        if (usuarioAtual?.perfil !== 'master') alert(`Sincronização parada por segurança:\n\n${erro.motivo}\n\nAvise um administrador (master).`);
+        return;
+      }
       alert(
         'Erro ao sincronizar a planilha: ' +
           (erro instanceof Error ? erro.message : String(erro)),
@@ -328,6 +342,14 @@ export default function Aquisicoes() {
 
   return (
     <div ref={raizRef} className="max-w-7xl mx-auto space-y-6">
+      {isMasterOrApoio && travaSincronizacao && (
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" role="alert">
+          <strong>Sincronização da planilha parada por segurança.</strong> {travaSincronizacao} Nada foi alterado no sistema.
+          {usuarioAtual?.perfil === 'master'
+            ? ' Confira a planilha e use "Sincronizar Planilha" para decidir se segue mesmo assim.'
+            : ' Avise um administrador (master).'}
+        </div>
+      )}
       {usuarioAtual?.perfil === 'master' && processosSemLinha !== null && processosSemLinha > 0 && (
         <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
           <strong>{processosSemLinha}</strong> processo(s) do sistema não têm mais linha na planilha (linha removida, movida de aba ou PAE trocado).{' '}
@@ -345,7 +367,7 @@ export default function Aquisicoes() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleSincronizar}
+              onClick={() => void handleSincronizar()}
               disabled={sincronizando}
               title="Atualiza os processos com os dados mais recentes da planilha de controle"
               className="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
