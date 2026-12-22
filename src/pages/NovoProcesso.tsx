@@ -10,6 +10,7 @@ import { normalizarRito, RITO_ADESAO_ARP, RITO_GERENCIADOR_ARP } from '../lib/ri
 import UsoDeAtaGerenciador from '../components/processo/UsoDeAtaGerenciador';
 import type { ArpUtilizada } from '../types';
 import { encontrarObjetosSemelhantes, type CandidatoObjeto } from '../lib/correspondenciaTexto';
+import { iniciarAutorizacaoGoogle } from '../lib/autorizacaoGoogle';
 import { getAccessToken, googleSignIn, initAuth } from '../lib/googleAuth';
 import { sincronizarProcessoNaPlanilha } from '../lib/sheetsService';
 import { ehItemDotacaoOrcamentaria, limparClassificacoes } from '../lib/orcamento';
@@ -270,20 +271,9 @@ export default function NovoProcesso() {
         arpUtilizada: ritoProcessual === RITO_GERENCIADOR_ARP && arpUtilizada?.arpId ? arpUtilizada : null,
       };
 
-      // Pede a autorização do Google ANTES de gravar no Firestore: feita
-      // depois, o popup de login perde a associação com o clique do
-      // usuário e a maioria dos navegadores bloqueia silenciosamente.
-      let googleToken: string | null = null;
-      let erroGoogle: unknown = null;
-      try {
-        googleToken = await getAccessToken();
-        if (!googleToken) {
-          const resultado = await googleSignIn();
-          googleToken = resultado?.accessToken ?? null;
-        }
-      } catch (erro) {
-        erroGoogle = erro;
-      }
+      // Abre a autorização do Google logo após o clique (depois, o navegador bloqueia a janela),
+      // mas grava no sistema sem esperar a resposta: a janela pode nunca ser respondida.
+      const aguardarGoogle = iniciarAutorizacaoGoogle();
 
       let processoId: string;
       if (emEdicao && id) {
@@ -298,6 +288,7 @@ export default function NovoProcesso() {
         });
       }
 
+      const { token: googleToken, erro: erroGoogle } = await aguardarGoogle();
       if (!googleToken) {
         alert(
           'O processo foi salvo no sistema, mas não foi possível conectar ao Google para ' +

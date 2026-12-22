@@ -522,7 +522,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     isAuthenticated,
     SO_ESTADAS_EM_CURSO,
   );
-  const pcas = useColecao<PCA>('pcas', isAuthenticated);
+  const { dados: pcas, carregado: pcasCarregados } = useColecaoCarregada<PCA>('pcas', isAuthenticated);
   const alertas = useColecao<Alerta>('alertas', isAuthenticated);
   const pareceres = useColecao<Parecer>('pareceres', isAuthenticated);
   const contratos = useColecao<Contrato>('contratos', isAuthenticated);
@@ -733,11 +733,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   /**
    * Importa o PCA da planilha pública do CBMPA e persiste em `pcas`.
-   * Roda apenas uma vez, quando o usuário está autenticado e a coleção
-   * ainda está vazia — depois disso os dados vêm do Firestore.
+   * Só roda quando o servidor confirmou que a coleção está vazia. Sem esperar essa
+   * confirmação, rodaria a cada abertura do sistema e poderia sobrescrever o PCA.
    */
   useEffect(() => {
-    if (!isAuthenticated || pcas.length > 0) return;
+    if (!isAuthenticated || !pcasCarregados || pcas.length > 0) return;
 
     let cancelado = false;
 
@@ -773,7 +773,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       cancelado = true;
     };
-  }, [isAuthenticated, pcas.length, gravarPcas]);
+  }, [isAuthenticated, pcasCarregados, pcas.length, gravarPcas]);
 
   const syncPcasFromPublicUrl = useCallback(
     async (url: string) => {
