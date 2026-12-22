@@ -22,6 +22,7 @@ import { MENSAGEM_FONTE_PRD, MENSAGEM_PRD_INVALIDO, fonteIndefinida, normalizarP
 import {
   OPCOES_FONTE_PROCESSO,
   OPCOES_NATUREZA_DESPESA,
+  mudouAlemDoAndamento,
   processoParaDadosPlanilha,
   SUBFASE_CONTRATADO,
 } from '../lib/planilhaProcessos';
@@ -273,7 +274,10 @@ export default function NovoProcesso() {
 
       // Abre a autorização do Google logo após o clique (depois, o navegador bloqueia a janela),
       // mas grava no sistema sem esperar a resposta: a janela pode nunca ser respondida.
-      const aguardarGoogle = iniciarAutorizacaoGoogle();
+      // Se só o andamento mudou, nem abre: ele chega à planilha pela sincronização.
+      const precisaDoGoogle =
+        !processo || mudouAlemDoAndamento(processoParaDadosPlanilha(processo), processoParaDadosPlanilha(dadosComuns));
+      const aguardarGoogle = precisaDoGoogle ? iniciarAutorizacaoGoogle() : null;
 
       let processoId: string;
       if (emEdicao && id) {
@@ -288,9 +292,11 @@ export default function NovoProcesso() {
         });
       }
 
-      const { token: googleToken, erro: erroGoogle } = await aguardarGoogle();
+      const { token: googleToken, erro: erroGoogle } = aguardarGoogle
+        ? await aguardarGoogle()
+        : { token: await getAccessToken(), erro: null };
       if (!googleToken) {
-        alert(
+        if (precisaDoGoogle) alert(
           'O processo foi salvo no sistema, mas não foi possível conectar ao Google para ' +
             'replicar na planilha automaticamente' +
             (erroGoogle instanceof Error ? `: ${erroGoogle.message}` : '.') +
@@ -325,7 +331,7 @@ export default function NovoProcesso() {
           });
         } catch (erroPlanilha) {
           console.error('Erro ao gravar o processo na planilha:', erroPlanilha);
-          alert(
+          if (precisaDoGoogle) alert(
             'O processo foi salvo no sistema, mas não foi possível gravá-lo na planilha automaticamente: ' +
               (erroPlanilha instanceof Error ? erroPlanilha.message : String(erroPlanilha)),
           );

@@ -134,6 +134,27 @@ export function montarValoresColunasProcesso(
   return valores;
 }
 
+/**
+ * A edição mexeu em alguma coluna da planilha além do Andamento? O andamento tem sincronização
+ * própria (ver andamentoProcesso.ts) e chega à planilha depois; as outras colunas precisam ser
+ * gravadas na hora, senão a próxima sincronização traz de volta o valor antigo.
+ */
+export function mudouAlemDoAndamento(antes: DadosProcessoParaPlanilha, depois: DadosProcessoParaPlanilha): boolean {
+  const colunas = (d: DadosProcessoParaPlanilha) => {
+    const valores = montarValoresColunasProcesso({ ...d, valor_estimado: d.valor_estimado ?? 0 });
+    delete valores[COLUNA.ANDAMENTO];
+    // Processo sem data de entrada: o formulário preenche com hoje sozinho; não conta como edição.
+    if (!antes.data_entrada) {
+      delete valores[COLUNA.DATA_ENTRADA];
+      delete valores[COLUNA.ANO_ENTRADA];
+    }
+    return valores;
+  };
+  const a = colunas(antes);
+  const b = colunas(depois);
+  return Object.keys(b).some((c) => (a[Number(c)] ?? '').trim() !== (b[Number(c)] ?? '').trim());
+}
+
 /** Monta um `DadosProcessoParaPlanilha` a partir de um Processo do app, pra reaproveitar em qualquer tela que precise sincronizar. */
 export function processoParaDadosPlanilha(
   processo: Pick<
