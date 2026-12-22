@@ -12,7 +12,8 @@ import { STATUS_PAGAMENTO_LABELS } from '../../types';
 import DotacaoOrcamentariaEditor from '../../components/processo/DotacaoOrcamentariaEditor';
 import { limparClassificacoes } from '../../lib/orcamento';
 import { ID_PLANILHA_CONTRATOS } from '../../lib/csv';
-import { getAccessToken, googleSignIn, initAuth } from '../../lib/googleAuth';
+import { iniciarAutorizacaoGoogle } from '../../lib/autorizacaoGoogle';
+import { initAuth } from '../../lib/googleAuth';
 import { uploadArquivoContrato } from '../../lib/driveUploadService';
 import { enviarEmail, escaparHtml } from '../../lib/emailService';
 import { sincronizarContratoNaPlanilha } from '../../lib/sheetsService';
@@ -372,22 +373,9 @@ export default function ContratoForm() {
     setSalvando(true);
     setErro(null);
     try {
-      // Pede a autorização do Google ANTES de gravar no Firestore: feita
-      // depois, o popup de login perde a associação com o clique do
-      // usuário e a maioria dos navegadores bloqueia silenciosamente.
-      // O mesmo token serve tanto pra sincronizar com a planilha quanto
-      // pra anexar o PDF do contrato no Drive.
-      let googleToken: string | null = null;
-      let erroGoogle: unknown = null;
-      try {
-        googleToken = await getAccessToken();
-        if (!googleToken) {
-          const resultado = await googleSignIn();
-          googleToken = resultado?.accessToken ?? null;
-        }
-      } catch (erroAuth) {
-        erroGoogle = erroAuth;
-      }
+      // Abre a autorização do Google logo após o clique (depois, o navegador bloqueia a janela),
+      // mas grava no sistema sem esperar a resposta: a janela pode nunca ser respondida.
+      const aguardarGoogle = iniciarAutorizacaoGoogle();
 
       // O upload vai sempre pro Drive institucional (conta fixa ggc.cbmpa@gmail.com,
       // configurada no servidor) — não depende de qual conta Google a
@@ -514,6 +502,7 @@ export default function ContratoForm() {
         contratoId = await addContrato(dados);
       }
 
+      const { token: googleToken, erro: erroGoogle } = await aguardarGoogle();
       if (!googleToken) {
         alert(
           'O contrato foi salvo no sistema, mas não foi possível conectar ao Google para ' +
