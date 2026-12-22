@@ -10,6 +10,7 @@ import { normalizarRito, RITO_ADESAO_ARP, RITO_GERENCIADOR_ARP } from '../lib/ri
 import UsoDeAtaGerenciador from '../components/processo/UsoDeAtaGerenciador';
 import type { ArpUtilizada } from '../types';
 import { encontrarObjetosSemelhantes, type CandidatoObjeto } from '../lib/correspondenciaTexto';
+import { dataInputParaIso, paraDataInput } from '../lib/dataFormulario';
 import { iniciarAutorizacaoGoogle } from '../lib/autorizacaoGoogle';
 import { getAccessToken, googleSignIn, initAuth } from '../lib/googleAuth';
 import { sincronizarProcessoNaPlanilha } from '../lib/sheetsService';
@@ -26,8 +27,6 @@ import {
   processoParaDadosPlanilha,
   SUBFASE_CONTRATADO,
 } from '../lib/planilhaProcessos';
-
-const paraDataInput = (isoOuVazio?: string) => (isoOuVazio ? isoOuVazio.split('T')[0] : '');
 
 const MODALIDADES_ARP = ['Adesão', 'Partícipe'];
 
@@ -208,7 +207,7 @@ export default function NovoProcesso() {
 
   const [andamento, setAndamento] = useState(processo?.andamento ?? '');
 
-  const hoje = new Date().toISOString().split('T')[0];
+  const hoje = paraDataInput(new Date().toISOString());
   const [dataEntrada, setDataEntrada] = useState(paraDataInput(processo?.data_entrada) || hoje);
 
   const handleSalvar = async (e: React.FormEvent) => {
@@ -242,7 +241,10 @@ export default function NovoProcesso() {
     setSalvando(true);
     try {
       // Unidade nova (ou escrita de outro jeito): usa a grafia oficial e, se for nova, cadastra para todos.
-      const unidadeOficial = await addUnidadeDemandante(unidadeDemandante);
+      const unidadeOficial =
+        processo && unidadeDemandante === processo.unidade_demandante
+          ? unidadeDemandante
+          : await addUnidadeDemandante(unidadeDemandante);
       const valorEstimadoNumero = valorEstimado ? Number(valorEstimado.replace(',', '.')) : undefined;
 
       const agoraIso = new Date().toISOString();
@@ -259,7 +261,7 @@ export default function NovoProcesso() {
         dotacoes_orcamentarias: limparClassificacoes(dotacoesLocal),
         andamento,
         ...(andamento !== (processo?.andamento ?? '') ? { andamento_editado_em: agoraIso } : {}),
-        data_entrada: new Date(dataEntrada).toISOString(),
+        data_entrada: dataInputParaIso(dataEntrada, processo?.data_entrada),
         natureza_despesa: naturezaDespesa,
         fonte,
         valor_estimado: valorEstimadoNumero ?? 0,
@@ -317,7 +319,7 @@ export default function NovoProcesso() {
               valor_estimado: valorEstimadoNumero,
               rito_processual: ritoProcessual,
               andamento,
-              data_entrada: new Date(dataEntrada).toISOString(),
+              data_entrada: dataInputParaIso(dataEntrada, processo?.data_entrada),
               pca_id: pcaId,
               ordem: processo?.ordem ?? proximaOrdem,
             },
