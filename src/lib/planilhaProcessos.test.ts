@@ -4,7 +4,6 @@ import {
   acharLinhaParaProcesso,
   aplicarColunasNaLinha,
   montarValoresColunasProcesso,
-  mudouAlemDoAndamento,
   processoParaDadosPlanilha,
   proximoNumeroSequencial,
   SUBFASE_CONTRATADO,
