@@ -208,7 +208,8 @@ export default function NovoProcesso() {
   const [andamento, setAndamento] = useState(processo?.andamento ?? '');
 
   const hoje = paraDataInput(new Date().toISOString());
-  const [dataEntrada, setDataEntrada] = useState(paraDataInput(processo?.data_entrada) || hoje);
+  // Processo já cadastrado sem data fica em branco: sugerir hoje gravaria uma data de entrada falsa.
+  const [dataEntrada, setDataEntrada] = useState(processo ? paraDataInput(processo.data_entrada) : hoje);
 
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,7 +262,7 @@ export default function NovoProcesso() {
         dotacoes_orcamentarias: limparClassificacoes(dotacoesLocal),
         andamento,
         ...(andamento !== (processo?.andamento ?? '') ? { andamento_editado_em: agoraIso } : {}),
-        data_entrada: dataInputParaIso(dataEntrada, processo?.data_entrada),
+        ...(dataEntrada ? { data_entrada: dataInputParaIso(dataEntrada, processo?.data_entrada) } : {}),
         natureza_despesa: naturezaDespesa,
         fonte,
         valor_estimado: valorEstimadoNumero ?? 0,
@@ -319,7 +320,7 @@ export default function NovoProcesso() {
               valor_estimado: valorEstimadoNumero,
               rito_processual: ritoProcessual,
               andamento,
-              data_entrada: dataInputParaIso(dataEntrada, processo?.data_entrada),
+              data_entrada: dataEntrada ? dataInputParaIso(dataEntrada, processo?.data_entrada) : undefined,
               pca_id: pcaId,
               ordem: processo?.ordem ?? proximaOrdem,
             },
@@ -643,9 +644,13 @@ export default function NovoProcesso() {
 
             <div>
               <label htmlFor="dataEntrada" className="block text-sm font-medium text-gray-700">Data de Cadastro</label>
-              <input type="date" id="dataEntrada" value={dataEntrada} onChange={e => setDataEntrada(e.target.value)} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-2 px-3 border" />
+              <input type="date" id="dataEntrada" required={!processo || !!processo.data_entrada} value={dataEntrada} onChange={e => setDataEntrada(e.target.value)} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm py-2 px-3 border" />
               <p className="mt-1 text-xs text-gray-500">
-                Tempo total: <span className="font-semibold text-gray-900">{dataEntrada ? Math.max(0, differenceInDays(new Date(), new Date(`${dataEntrada}T00:00:00`))) : 0} dias</span>
+                {dataEntrada ? (
+                  <>Tempo total: <span className="font-semibold text-gray-900">{Math.max(0, differenceInDays(new Date(), new Date(`${dataEntrada}T00:00:00`)))} dias</span></>
+                ) : (
+                  'Sem data cadastrada. Informe a data real de entrada, se souber.'
+                )}
               </p>
             </div>
 

@@ -72,9 +72,6 @@ function colunasDeslocadas(offset: number) {
  */
 export const COLUNA_CONTRATO = colunasDeslocadas(OFFSET_LAYOUT_COM_COLUNAS_VIGENCIA);
 
-/** A..AE (0..30) — cobre até a coluna PCA na variante mais larga do cabeçalho. */
-export const TOTAL_COLUNAS_PLANILHA_CONTRATOS = 31;
-
 /**
  * Reconhece se um texto parece um nome de empresa (não um valor em R$,
  * uma data ou um número puro pertencente a outra coluna) — usado pra
@@ -242,26 +239,6 @@ export function montarValoresColunasContrato(
   if (dados.unidadeDemandante) valores[colunas.DEMANDANTE] = dados.unidadeDemandante;
   if (dados.pcaCodigo) valores[colunas.PCA] = dados.pcaCodigo;
   return valores;
-}
-
-/**
- * Aplica os valores de `montarValoresColunasContrato` numa linha —
- * preservando o que já estava nas colunas que o app não gerencia.
- * `linhaExistente` pode vir mais curta que o total de colunas (ou nem
- * existir, pra uma linha nova); o resultado sempre tem o tamanho cheio.
- */
-export function aplicarColunasNaLinhaContrato(
-  linhaExistente: string[] | undefined,
-  valoresColunas: Record<number, string>,
-): string[] {
-  const linha = new Array(TOTAL_COLUNAS_PLANILHA_CONTRATOS).fill('');
-  (linhaExistente ?? []).forEach((valor, idx) => {
-    if (idx < TOTAL_COLUNAS_PLANILHA_CONTRATOS) linha[idx] = valor ?? '';
-  });
-  Object.entries(valoresColunas).forEach(([idx, valor]) => {
-    linha[Number(idx)] = valor;
-  });
-  return linha;
 }
 
 /** Próximo número sequencial pra coluna "Nº" (A), a partir do valor já preenchido na linha anterior. */

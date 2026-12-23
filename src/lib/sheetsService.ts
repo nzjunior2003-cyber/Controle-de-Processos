@@ -4,9 +4,9 @@
  * para o Google Drive, em googleAuth.ts) — precisa que a conta
  * autenticada tenha permissão de edição na planilha.
  */
+import { celulasAlteradas } from './celulasPlanilha';
 import {
   acharLinhaParaProcesso,
-  aplicarColunasNaLinha,
   COLUNA,
   montarValoresColunasProcesso,
   proximoNumeroSequencial,
@@ -15,7 +15,6 @@ import {
 import {
   ABA_GESTAO_CONTRATOS,
   acharLinhaParaContrato,
-  aplicarColunasNaLinhaContrato,
   COLUNA_CONTRATO,
   montarValoresColunasContrato,
   proximoNumeroSequencialContrato,
@@ -26,12 +25,12 @@ import {
 async function chamarSheetsApi(
   accessToken: string,
   spreadsheetId: string,
-  metodo: 'GET' | 'PUT',
-  range: string,
+  metodo: 'GET' | 'POST',
+  /** O que vem depois de `/values`: `/intervalo` ou `:batchUpdate`. */
+  caminho: string,
   corpo?: object,
 ): Promise<Record<string, unknown>> {
-  const query = metodo === 'PUT' ? '?valueInputOption=USER_ENTERED' : '';
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}${query}`;
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values${caminho}`;
 
   const resposta = await fetch(url, {
     method: metodo,
@@ -57,19 +56,20 @@ async function getSheetValues(
   spreadsheetId: string,
   range: string,
 ): Promise<string[][]> {
-  const dados = await chamarSheetsApi(accessToken, spreadsheetId, 'GET', range);
+  const dados = await chamarSheetsApi(accessToken, spreadsheetId, 'GET', `/${encodeURIComponent(range)}`);
   return (dados.values as string[][] | undefined) ?? [];
 }
 
-/** Sobrescreve uma linha inteira (1-based) com os valores informados. */
-async function updateSheetRow(
+/** Grava só as células informadas, numa única operação; o resto da linha (inclusive fórmulas) não é tocado. */
+async function gravarCelulas(
   accessToken: string,
   spreadsheetId: string,
-  linha: number,
-  valores: string[],
+  celulas: Array<{ range: string; valor: string }>,
 ): Promise<void> {
-  await chamarSheetsApi(accessToken, spreadsheetId, 'PUT', `A${linha}:Z${linha}`, {
-    values: [valores],
+  if (celulas.length === 0) return;
+  await chamarSheetsApi(accessToken, spreadsheetId, 'POST', ':batchUpdate', {
+    valueInputOption: 'USER_ENTERED',
+    data: celulas.map(({ range, valor }) => ({ range, values: [[valor]] })),
   });
 }
 
@@ -126,8 +126,13 @@ export async function sincronizarProcessoNaPlanilha(
     valoresColunas[COLUNA.ORDEM] = dados.ordem ? String(dados.ordem) : proximoNumeroSequencial(linhaAnterior?.[0]);
   }
 
-  const linhaFinal = aplicarColunasNaLinha(linhaExistente, valoresColunas);
-  await updateSheetRow(accessToken, spreadsheetId, linha, linhaFinal);
+  const celulas = celulasAlteradas(linhaExistente, valoresColunas, linha).map((celula) =>
+    // O ano vai como fórmula (a mesma do resto da coluna), pra acompanhar a data.
+    celula.coluna === COLUNA.ANO_ENTRADA
+      ? { ...celula, valor: `=IF(ISBLANK(V${linha}); ""; IFERROR(YEAR(V${linha}); ""))` }
+      : celula,
+  );
+  await gravarCelulas(accessToken, spreadsheetId, celulas);
 
   return linha;
 }
@@ -135,18 +140,6 @@ export async function sincronizarProcessoNaPlanilha(
 /** Prefixa um intervalo A1 com o nome da aba "Gestão de Contratos" (tem espaços, por isso entre aspas simples). */
 function rangeNaAbaContratos(range: string): string {
   return `'${ABA_GESTAO_CONTRATOS}'!${range}`;
-}
-
-/** Sobrescreve uma linha inteira (1-based) da aba de contratos com os valores informados. */
-async function updateContratoSheetRow(
-  accessToken: string,
-  spreadsheetId: string,
-  linha: number,
-  valores: string[],
-): Promise<void> {
-  await chamarSheetsApi(accessToken, spreadsheetId, 'PUT', rangeNaAbaContratos(`A${linha}:AE${linha}`), {
-    values: [valores],
-  });
 }
 
 /**
@@ -234,8 +227,11 @@ export async function sincronizarContratoNaPlanilha(
     valoresColunas[COLUNA_CONTRATO.ORDEM] = proximoNumeroSequencialContrato(linhaAnterior?.[0]);
   }
 
-  const linhaFinal = aplicarColunasNaLinhaContrato(linhaExistente, valoresColunas);
-  await updateContratoSheetRow(accessToken, spreadsheetId, linha, linhaFinal);
+  await gravarCelulas(
+    accessToken,
+    spreadsheetId,
+    celulasAlteradas(linhaExistente, valoresColunas, linha).map((c) => ({ ...c, range: rangeNaAbaContratos(c.range) })),
+  );
 
   return linha;
 }
