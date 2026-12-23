@@ -77,7 +77,12 @@ function avaliar(p: ProcessoParaDiagnostico): DocDiagnostico {
 /** Chave do processo: o primeiro PAE "AAAA/NNNN" do número (ou o próprio texto, em maiúsculas, se não houver). */
 const chaveDoProcesso = principalDoProcesso;
 
-export function diagnosticarProcessos(processos: ProcessoParaDiagnostico[], linhas: LinhaDaPlanilha[]): Diagnostico {
+export function diagnosticarProcessos(
+  processos: ProcessoParaDiagnostico[],
+  linhas: LinhaDaPlanilha[],
+  /** PAEs que estão só na aba Arquivados: têm linha na planilha, então não são órfãos. */
+  arquivados: Set<string> = new Set(),
+): Diagnostico {
   const chavesDaPlanilha = new Set<string>();
   const textosDaPlanilha = new Set<string>();
   linhas.forEach((l) => {
@@ -90,6 +95,7 @@ export function diagnosticarProcessos(processos: ProcessoParaDiagnostico[], linh
 
   const orfaos = avaliados
     .filter(({ p }) => {
+      if (arquivados.has(principalDoProcesso(p.numero_processo))) return false;
       const chaves = chavesPae(p.numero_processo);
       return chaves.length > 0
         ? !chaves.some((c) => chavesDaPlanilha.has(c))

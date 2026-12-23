@@ -126,6 +126,7 @@ import {
   mudouAndamentoPagamento,
 } from '../lib/notificacoesPagamento';
 import { getAccessToken } from '../lib/googleAuth';
+import { lerAbaArquivados, paesSoArquivados, processosParaArquivar } from '../lib/arquivados';
 import { sincronizarProcessoNaPlanilha } from '../lib/sheetsService';
 import { montarItensRastreio, type EscopoPae } from '../lib/paesAcessorios';
 import { ID_PLANILHA_PROCESSOS } from '../lib/csv';
@@ -1211,8 +1212,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
+      // Processos que passaram para a aba Arquivados. Se a aba não puder ser lida, o resto da sincronização vale igual.
+      let arquivados = new Set<string>();
+      try {
+        arquivados = paesSoArquivados(await lerAbaArquivados(), validas);
+      } catch (erro) {
+        console.warn('Não foi possível ler a aba Arquivados:', erro);
+      }
+      for (const p of processosParaArquivar(processos, arquivados)) {
+        await updateDoc(doc(db, 'processos', p.id), { status: 'arquivado', atualizado_em: new Date().toISOString() });
+        atualizados++;
+      }
+
       // Processos do sistema que não têm mais linha na planilha (a sincronização nunca apaga): avisa o master.
-      const semLinha = diagnosticarProcessos(processos, validas).orfaos.length;
+      const semLinha = diagnosticarProcessos(processos, validas, arquivados).orfaos.length;
       setProcessosSemLinha(semLinha);
 
       return { criados, atualizados, ignorados: linhas.length - validas.length, semLinha };
