@@ -4,7 +4,9 @@
  * para o Google Drive, em googleAuth.ts) — precisa que a conta
  * autenticada tenha permissão de edição na planilha.
  */
+import { ABA_ARQUIVADOS } from './arquivados';
 import { celulasAlteradas } from './celulasPlanilha';
+import { chavesPae, principalDoProcesso } from './ordemProcesso';
 import {
   acharLinhaParaProcesso,
   COLUNA,
@@ -113,6 +115,14 @@ export async function sincronizarProcessoNaPlanilha(
   } else {
     const colunaPae = (await getSheetValues(accessToken, spreadsheetId, 'B:B')).map((l) => l[0] ?? '');
     ({ linha, ehNova } = acharLinhaParaProcesso(colunaPae, numeroComPrefixo));
+  }
+
+  // Sem linha na aba principal: antes de criar uma, confere se o processo não foi arquivado.
+  if (ehNova) {
+    const arquivados = await getSheetValues(accessToken, spreadsheetId, `${ABA_ARQUIVADOS}!B:B`);
+    if (arquivados.some((l) => chavesPae(l[0]).includes(principalDoProcesso(dados.numero_processo)))) {
+      throw new Error('este processo está na aba Arquivados da planilha, por isso não foi recolocado na aba principal.');
+    }
   }
 
   const linhaExistente = ehNova

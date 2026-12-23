@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Stethoscope } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { ID_PLANILHA_PROCESSOS, mapSheetRowToProcesso, type LinhaPlanilha } from '../../lib/csv';
+import { lerAbaArquivados, paesSoArquivados } from '../../lib/arquivados';
 import { diagnosticarProcessos, planoDeLimpeza, type Diagnostico } from '../../lib/diagnosticoProcessos';
 
 const LIMITE_LISTA = 100;
@@ -52,7 +53,7 @@ export default function DiagnosticoProcessos() {
         Papa.parse<LinhaPlanilha>(csv, { header: true, skipEmptyLines: true, complete: (r) => resolve(r.data) });
       });
       const validas = linhas.map((l) => mapSheetRowToProcesso(l)).filter((p): p is NonNullable<typeof p> => p !== null);
-      setResultado(diagnosticarProcessos(processos, validas));
+      setResultado(diagnosticarProcessos(processos, validas, paesSoArquivados(await lerAbaArquivados(), validas)));
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     } finally {
