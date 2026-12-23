@@ -24,7 +24,7 @@ function simularPlanilha(linha: string[]) {
       corpo.data.forEach((d) => { gravado[d.range] = d.values[0][0]; });
       return new Response('{}');
     }
-    const values = decodeURIComponent(url).includes('B5:B5') ? [['E-2026/1']] : [linha];
+    const values = decodeURIComponent(url).includes('A5:B5') ? [['1', '2026/1 ']] : [linha];
     return new Response(JSON.stringify({ values }));
   }));
   return gravado;

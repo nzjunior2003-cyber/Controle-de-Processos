@@ -50,7 +50,7 @@ describe('salvar processo arquivado', () => {
         return new Response('{}');
       }
       const caminho = decodeURIComponent(url);
-      const values = caminho.includes('Arquivados') ? arquivados : caminho.endsWith('/B:B') ? [['N° PAE'], ['E-2026/9']] : [];
+      const values = caminho.includes('Arquivados') ? arquivados : caminho.endsWith('/A:B') ? [['p', 'N° PAE'], ['1', 'E-2026/9']] : [];
       return new Response(JSON.stringify({ values }));
     }));
     return contador;
