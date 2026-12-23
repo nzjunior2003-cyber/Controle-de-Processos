@@ -68,8 +68,6 @@ export const COLUNA = {
   PREVISAO_NO_PCA: 24,
 } as const;
 
-export const TOTAL_COLUNAS_PLANILHA = 26;
-
 function paraDataBR(iso?: string): string {
   const data = iso ? new Date(iso) : undefined;
   if (!data || Number.isNaN(data.getTime())) return '';
@@ -124,10 +122,14 @@ export function montarValoresColunasProcesso(
     [COLUNA.V_ESTIMADO]: formatarValorParaPlanilha(dados.valor_estimado),
     [COLUNA.RITO_PROCESSUAL]: dados.rito_processual || '',
     [COLUNA.ANDAMENTO]: dados.andamento || '',
-    [COLUNA.DATA_ENTRADA]: paraDataBR(dados.data_entrada),
-    [COLUNA.ANO_ENTRADA]: dados.data_entrada ? paraDataBR(dados.data_entrada).slice(-4) : '',
     [COLUNA.PREVISAO_NO_PCA]: dados.pca_id ? 'SIM' : 'NÃO',
   };
+  // Sem data no sistema, não mexe no que a planilha tiver.
+  const dataEntrada = paraDataBR(dados.data_entrada);
+  if (dataEntrada) {
+    valores[COLUNA.DATA_ENTRADA] = dataEntrada;
+    valores[COLUNA.ANO_ENTRADA] = dataEntrada.slice(-4);
+  }
   if (dados.subfase_processo !== undefined) {
     valores[COLUNA.SUBFASE_PROCESSO] = dados.subfase_processo;
   }
@@ -143,11 +145,6 @@ export function mudouAlemDoAndamento(antes: DadosProcessoParaPlanilha, depois: D
   const colunas = (d: DadosProcessoParaPlanilha) => {
     const valores = montarValoresColunasProcesso({ ...d, valor_estimado: d.valor_estimado ?? 0 });
     delete valores[COLUNA.ANDAMENTO];
-    // Processo sem data de entrada: o formulário preenche com hoje sozinho; não conta como edição.
-    if (!antes.data_entrada) {
-      delete valores[COLUNA.DATA_ENTRADA];
-      delete valores[COLUNA.ANO_ENTRADA];
-    }
     return valores;
   };
   const a = colunas(antes);
@@ -185,26 +182,6 @@ export function processoParaDadosPlanilha(
     data_entrada: processo.data_entrada,
     pca_id: processo.pca_id,
   };
-}
-
-/**
- * Aplica os valores de `montarValoresColunasProcesso` numa linha —
- * preservando o que já estava nas colunas que o app não gerencia.
- * `linhaExistente` pode vir mais curta que o total de colunas (ou nem
- * existir, pra uma linha nova); o resultado sempre tem o tamanho cheio.
- */
-export function aplicarColunasNaLinha(
-  linhaExistente: string[] | undefined,
-  valoresColunas: Record<number, string>,
-): string[] {
-  const linha = new Array(TOTAL_COLUNAS_PLANILHA).fill('');
-  (linhaExistente ?? []).forEach((valor, idx) => {
-    if (idx < TOTAL_COLUNAS_PLANILHA) linha[idx] = valor ?? '';
-  });
-  Object.entries(valoresColunas).forEach(([idx, valor]) => {
-    linha[Number(idx)] = valor;
-  });
-  return linha;
 }
 
 /**

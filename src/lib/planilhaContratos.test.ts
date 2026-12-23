@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   acharLinhaParaContrato,
-  aplicarColunasNaLinhaContrato,
   COLUNA_CONTRATO,
   detectarOffsetContrato,
   linhaTemOrdemValida,
@@ -9,11 +8,10 @@ import {
   montarValoresColunasContrato,
   proximoNumeroSequencialContrato,
   resolverColunasContrato,
-  TOTAL_COLUNAS_PLANILHA_CONTRATOS,
 } from './planilhaContratos';
 
 function linhaVazia(overrides: Record<number, string> = {}): string[] {
-  const linha = new Array(TOTAL_COLUNAS_PLANILHA_CONTRATOS).fill('');
+  const linha = new Array(31).fill('');
   Object.entries(overrides).forEach(([idx, valor]) => {
     linha[Number(idx)] = valor;
   });
@@ -200,33 +198,6 @@ describe('montarValoresColunasContrato', () => {
     expect(valores[9]).toBe('Empresa Exemplo Ltda');
     expect(valores[10]).toBe('Objeto');
     expect(valores[13]).toBeUndefined();
-  });
-});
-
-describe('aplicarColunasNaLinhaContrato', () => {
-  it('preserva colunas não gerenciadas ao mesclar', () => {
-    const linhaExistente = linhaVazia({
-      [COLUNA_CONTRATO.N_CONTRATO]: '1/2026',
-      3: '01/01/2026', // DATA_EMISSAO, não gerenciada
-      7: 'AGOSTO 2026', // ALERTA, não gerenciada
-    });
-
-    const resultado = aplicarColunasNaLinhaContrato(linhaExistente, {
-      [COLUNA_CONTRATO.OBJETO]: 'Novo objeto',
-    });
-
-    expect(resultado[COLUNA_CONTRATO.N_CONTRATO]).toBe('1/2026');
-    expect(resultado[COLUNA_CONTRATO.OBJETO]).toBe('Novo objeto');
-    expect(resultado[3]).toBe('01/01/2026');
-    expect(resultado[7]).toBe('AGOSTO 2026');
-    expect(resultado).toHaveLength(TOTAL_COLUNAS_PLANILHA_CONTRATOS);
-  });
-
-  it('funciona para uma linha nova (sem linha existente)', () => {
-    const resultado = aplicarColunasNaLinhaContrato(undefined, { [COLUNA_CONTRATO.OBJETO]: 'Objeto' });
-    expect(resultado).toHaveLength(TOTAL_COLUNAS_PLANILHA_CONTRATOS);
-    expect(resultado[COLUNA_CONTRATO.OBJETO]).toBe('Objeto');
-    expect(resultado[0]).toBe('');
   });
 });
 

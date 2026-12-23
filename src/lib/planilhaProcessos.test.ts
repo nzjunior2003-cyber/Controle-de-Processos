@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   COLUNA,
   acharLinhaParaProcesso,
-  aplicarColunasNaLinha,
   montarValoresColunasProcesso,
   processoParaDadosPlanilha,
   proximoNumeroSequencial,
   SUBFASE_CONTRATADO,
-  TOTAL_COLUNAS_PLANILHA,
 } from './planilhaProcessos';
 
 describe('montarValoresColunasProcesso', () => {
@@ -105,30 +103,6 @@ describe('processoParaDadosPlanilha', () => {
       data_entrada: '2026-01-15T00:00:00.000Z',
       pca_id: 'pca-1',
     });
-  });
-});
-
-describe('aplicarColunasNaLinha', () => {
-  it('preserva colunas não gerenciadas ao mesclar', () => {
-    const linhaExistente = new Array(TOTAL_COLUNAS_PLANILHA).fill('');
-    linhaExistente[COLUNA.N_PAE] = 'E-2026/1';
-    linhaExistente[17] = 'CBM > DTIC > QCG'; // SETOR ATUAL, não gerenciado
-    linhaExistente[19] = '27/08/2026'; // ÚLTIMA TRAMITAÇÃO, não gerenciado
-
-    const resultado = aplicarColunasNaLinha(linhaExistente, { [COLUNA.OBJETO]: 'Novo objeto' });
-
-    expect(resultado[COLUNA.N_PAE]).toBe('E-2026/1');
-    expect(resultado[COLUNA.OBJETO]).toBe('Novo objeto');
-    expect(resultado[17]).toBe('CBM > DTIC > QCG');
-    expect(resultado[19]).toBe('27/08/2026');
-    expect(resultado).toHaveLength(TOTAL_COLUNAS_PLANILHA);
-  });
-
-  it('funciona para uma linha nova (sem linha existente)', () => {
-    const resultado = aplicarColunasNaLinha(undefined, { [COLUNA.OBJETO]: 'Objeto' });
-    expect(resultado).toHaveLength(TOTAL_COLUNAS_PLANILHA);
-    expect(resultado[COLUNA.OBJETO]).toBe('Objeto');
-    expect(resultado[0]).toBe('');
   });
 });
 
