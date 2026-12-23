@@ -119,18 +119,33 @@ describe('proximoNumeroSequencial', () => {
 });
 
 describe('acharLinhaParaProcesso', () => {
-  const colunaPae = ['N° PAE', 'E-2026/1', 'E-2026/2', '', 'E-2026/4'];
+  const linhas = [['p', 'N° PAE'], ['1', 'E-2026/1'], ['2', 'E-2026/2'], [], ['4', 'E-2026/4']];
 
   it('acha a linha que já tem o mesmo número (atualização)', () => {
-    expect(acharLinhaParaProcesso(colunaPae, 'E-2026/2')).toEqual({ linha: 3, ehNova: false });
+    expect(acharLinhaParaProcesso(linhas, { numero_processo: 'E-2026/2' })).toEqual({ linha: 3, ehNova: false });
   });
 
   it('acha a primeira linha em branco quando o número não existe ainda', () => {
-    expect(acharLinhaParaProcesso(colunaPae, 'E-2026/999')).toEqual({ linha: 4, ehNova: true });
+    expect(acharLinhaParaProcesso(linhas, { numero_processo: 'E-2026/999' })).toEqual({ linha: 4, ehNova: true });
   });
 
   it('usa a linha seguinte à última quando não há nenhuma linha em branco', () => {
-    const semBrancos = ['N° PAE', 'E-2026/1', 'E-2026/2'];
-    expect(acharLinhaParaProcesso(semBrancos, 'E-2026/999')).toEqual({ linha: 4, ehNova: true });
+    expect(acharLinhaParaProcesso(linhas.slice(0, 3), { numero_processo: 'E-2026/999' })).toEqual({ linha: 4, ehNova: true });
+  });
+
+  it.each(['2026/7', ' E-2026/7 ', 'E- 2026/7', 'E-2025/3 E-2026/7'])('reconhece a grafia "%s" e não cria outra linha', (celula) => {
+    expect(acharLinhaParaProcesso([['p', 'N° PAE'], ['1', celula]], { numero_processo: '2026/7' })).toEqual({ linha: 2, ehNova: false });
+  });
+
+  it('não confunde com um PAE só vinculado nem com número parecido', () => {
+    const outras = [['p', 'N° PAE'], ['1', 'E-2025/3 E-2026/7'], ['2', '2026/77']];
+    expect(acharLinhaParaProcesso(outras, { numero_processo: '2025/3' }).ehNova).toBe(true);
+  });
+
+  it('PAE em mais de uma linha: vale o nº de ordem; sem ordem igual, a primeira', () => {
+    const repetidas = [['p', 'N° PAE'], ['47', 'E- 2026/7'], ['187', 'E-2026/7']];
+    expect(acharLinhaParaProcesso(repetidas, { numero_processo: '2026/7', ordem: 187 }).linha).toBe(3);
+    expect(acharLinhaParaProcesso(repetidas, { numero_processo: '2026/7', ordem: 47 }).linha).toBe(2);
+    expect(acharLinhaParaProcesso(repetidas, { numero_processo: '2026/7', ordem: 5 }).linha).toBe(2);
   });
 });

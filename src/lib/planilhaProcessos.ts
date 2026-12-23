@@ -7,6 +7,7 @@
  * sincronização — continuam só do RPA/preenchimento manual.
  */
 import type { Processo } from '../types';
+import { separarPaes } from './ordemProcesso';
 
 export const OPCOES_NATUREZA_DESPESA = [
   'CONSUMO',
@@ -93,7 +94,7 @@ export interface DadosProcessoParaPlanilha {
   andamento?: string;
   data_entrada?: string;
   pca_id?: string;
-  /** Nº de ordem a gravar na coluna A quando a linha é nova (senão continua a sequência da linha anterior). */
+  /** Nº de ordem: identifica a linha quando o PAE se repete e vai para a coluna A quando a linha é nova. */
   ordem?: number;
   /**
    * Só é gravada na planilha quando informada — o app não gerencia essa
@@ -167,6 +168,7 @@ export function processoParaDadosPlanilha(
     | 'andamento'
     | 'data_entrada'
     | 'pca_id'
+    | 'ordem'
   >,
 ): DadosProcessoParaPlanilha {
   return {
@@ -181,6 +183,7 @@ export function processoParaDadosPlanilha(
     andamento: processo.andamento,
     data_entrada: processo.data_entrada,
     pca_id: processo.pca_id,
+    ordem: processo.ordem,
   };
 }
 
@@ -194,24 +197,33 @@ export function proximoNumeroSequencial(valorLinhaAnterior: string | undefined):
   return Number.isFinite(numero) && numero > 0 ? String(numero + 1) : '1';
 }
 
+/** Chave do PAE para comparar grafias diferentes ("E-2026/1", "2026/1 ", "E- 2026/1") e células com vários PAEs. */
+const chaveDoPae = (texto: string | undefined) => separarPaes(texto).principal || (texto ?? '').trim().toUpperCase();
+
+/**
+ * A linha da planilha (nº de ordem e célula do PAE) é a deste processo? O PAE é comparado sem
+ * ligar para a grafia; o nº de ordem só desempata, porque o mesmo PAE pode ter mais de uma linha.
+ */
+export function linhaEhDoProcesso(linha: string[] | undefined, processo: { numero_processo: string; ordem?: number }): boolean {
+  const chave = chaveDoPae(processo.numero_processo);
+  if (!chave || chaveDoPae(linha?.[1]) !== chave) return false;
+  return processo.ordem === undefined || (linha?.[0] ?? '').trim() === String(processo.ordem);
+}
+
 /**
  * Acha a linha (1-based, contando o cabeçalho como linha 1) onde gravar
- * um processo: a que já tem o mesmo N° PAE, ou — se for um processo
+ * um processo, a partir das colunas A (ordem) e B (N° PAE): a do mesmo PAE
+ * e nº de ordem; senão, a primeira do mesmo PAE; ou — se for um processo
  * novo — a primeira linha em branco na coluna do N° PAE.
  */
 export function acharLinhaParaProcesso(
-  colunaPae: string[],
-  numeroProcessoComPrefixo: string,
+  linhas: string[][],
+  processo: { numero_processo: string; ordem?: number },
 ): { linha: number; ehNova: boolean } {
-  for (let i = 1; i < colunaPae.length; i++) {
-    if ((colunaPae[i] ?? '').trim() === numeroProcessoComPrefixo) {
-      return { linha: i + 1, ehNova: false };
-    }
-  }
-  for (let i = 1; i < colunaPae.length; i++) {
-    if (!(colunaPae[i] ?? '').trim()) {
-      return { linha: i + 1, ehNova: true };
-    }
-  }
-  return { linha: colunaPae.length + 1, ehNova: true };
+  const achar = (condicao: (l: string[]) => boolean) => linhas.findIndex((l, i) => i > 0 && condicao(l));
+  const exata = achar((l) => linhaEhDoProcesso(l, processo));
+  const existente = exata > 0 ? exata : achar((l) => linhaEhDoProcesso(l, { numero_processo: processo.numero_processo }));
+  if (existente > 0) return { linha: existente + 1, ehNova: false };
+  const emBranco = achar((l) => !(l[1] ?? '').trim());
+  return { linha: emBranco > 0 ? emBranco + 1 : linhas.length + 1, ehNova: true };
 }

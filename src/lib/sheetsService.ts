@@ -10,6 +10,7 @@ import { chavesPae, principalDoProcesso } from './ordemProcesso';
 import {
   acharLinhaParaProcesso,
   COLUNA,
+  linhaEhDoProcesso,
   montarValoresColunasProcesso,
   proximoNumeroSequencial,
   type DadosProcessoParaPlanilha,
@@ -95,27 +96,14 @@ export async function sincronizarProcessoNaPlanilha(
   dados: DadosProcessoParaPlanilha,
   linhaConhecida?: number,
 ): Promise<number> {
-  const numeroComPrefixo = /^E-/i.test(dados.numero_processo)
-    ? dados.numero_processo
-    : `E-${dados.numero_processo}`;
-
-  let linha: number;
-  let ehNova: boolean;
-
+  let destino: { linha: number; ehNova: boolean } | undefined;
   if (linhaConhecida) {
-    const [linhaAtual] = await getSheetValues(accessToken, spreadsheetId, `B${linhaConhecida}:B${linhaConhecida}`);
-    if ((linhaAtual?.[0] ?? '').trim() === numeroComPrefixo) {
-      linha = linhaConhecida;
-      ehNova = false;
-    } else {
-      // A linha guardada não bate mais (planilha reorganizada) — busca de novo.
-      const colunaPae = (await getSheetValues(accessToken, spreadsheetId, 'B:B')).map((l) => l[0] ?? '');
-      ({ linha, ehNova } = acharLinhaParaProcesso(colunaPae, numeroComPrefixo));
-    }
-  } else {
-    const colunaPae = (await getSheetValues(accessToken, spreadsheetId, 'B:B')).map((l) => l[0] ?? '');
-    ({ linha, ehNova } = acharLinhaParaProcesso(colunaPae, numeroComPrefixo));
+    const [linhaAtual] = await getSheetValues(accessToken, spreadsheetId, `A${linhaConhecida}:B${linhaConhecida}`);
+    if (linhaEhDoProcesso(linhaAtual, dados)) destino = { linha: linhaConhecida, ehNova: false };
   }
+  // Sem linha guardada, ou ela não bate mais (planilha reorganizada): procura na aba inteira.
+  destino ??= acharLinhaParaProcesso(await getSheetValues(accessToken, spreadsheetId, 'A:B'), dados);
+  const { linha, ehNova } = destino;
 
   // Sem linha na aba principal: antes de criar uma, confere se o processo não foi arquivado.
   if (ehNova) {
@@ -130,6 +118,8 @@ export async function sincronizarProcessoNaPlanilha(
     : (await getSheetValues(accessToken, spreadsheetId, `A${linha}:Z${linha}`))[0];
 
   const valoresColunas = montarValoresColunasProcesso(dados);
+  // Linha que já existe: o PAE fica como está escrito (a célula pode ter outros PAEs do mesmo processo).
+  if (!ehNova) delete valoresColunas[COLUNA.N_PAE];
 
   if (ehNova && !(linhaExistente?.[COLUNA.ORDEM] ?? '').trim()) {
     const [linhaAnterior] = await getSheetValues(accessToken, spreadsheetId, `A${linha - 1}:A${linha - 1}`);
