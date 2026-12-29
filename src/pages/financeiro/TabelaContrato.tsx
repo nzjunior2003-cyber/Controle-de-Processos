@@ -133,7 +133,7 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
 
   const celulaOrigem = (e: Empenho) => (
     <tr key={`origem-${e.id}`} className="bg-orange-50">
-      <td className="px-3 py-2 text-sm">{e.paeOrigem || '—'}</td>
+      <td className="pl-3 pr-1 py-2 text-sm break-words">{e.paeOrigem || '—'}</td>
       <td className="px-3 py-2 text-sm font-semibold">{e.prd ? `Novo empenho · PRD ${e.prd}` : 'Empenho original'}</td>
       <td className="px-3 py-2 text-sm text-right whitespace-nowrap">{formatarMoeda(e.valor)}</td>
       <td className="px-3 py-2 text-sm">{e.numero}</td>
@@ -154,7 +154,7 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
       <Fragment key={p.id}>
         {g.nfs.map((nf, i) => (
           <tr key={`${p.id}-${i}`} className={`${base} border-t ${i === 0 ? 'border-gray-200' : 'border-gray-100'}`} onClick={() => alternar(p.id)}>
-            {i === 0 && <td rowSpan={n} className="px-3 py-2 text-sm align-top break-words">{p.paeFatura || '—'}</td>}
+            {i === 0 && <td rowSpan={n} className="pl-3 pr-1 py-2 text-sm align-top break-words">{p.paeFatura || '—'}</td>}
             <td className="px-3 py-2 text-sm break-words">{nf.rotulo}</td>
             {g.valorPorNf ? (
               <td className="px-3 py-2 text-sm text-right whitespace-nowrap">{nf.valor !== undefined ? formatarMoeda(nf.valor) : '—'}</td>
@@ -214,8 +214,8 @@ export default function TabelaContrato({ contrato, exercicio, pagamentos, mostra
       <div className="hidden xl:block bg-white border border-gray-200 rounded-lg overflow-hidden">
         <table className="w-full table-fixed" data-sem-cartoes>
           <colgroup>
-            <col className="w-28" /><col className="w-32" /><col className="w-[7.5rem]" /><col className="w-[6.5rem]" /><col className="w-[6.5rem]" />
-            <col /><col className="w-16" /><col className="w-14" /><col className="w-[14%]" />
+            <col className="w-[8.5rem]" /><col className="w-32" /><col className="w-[7.5rem]" /><col className="w-[6.5rem]" /><col className="w-[6.5rem]" />
+            <col /><col className="w-16" /><col className="w-14" /><col className="w-[12%]" />
           </colgroup>
           <thead className="bg-gray-50">
             <tr className="text-left text-[11px] uppercase text-gray-500">
