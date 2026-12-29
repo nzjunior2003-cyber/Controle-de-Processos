@@ -15,6 +15,14 @@ export default function Financeiro() {
   const { usuarioAtual } = useApp();
   const [params, setParams] = useSearchParams();
   const contratoId = params.get('contrato');
+  // Abre/fecha o contrato sem perder os filtros da lista, que também ficam na URL.
+  const abrir = (id: string | null) =>
+    setParams((atuais) => {
+      const novos = new URLSearchParams(atuais);
+      if (id) novos.set('contrato', id);
+      else novos.delete('contrato');
+      return novos;
+    });
 
   if (usuarioAtual?.perfil === 'demandante') {
     return <div className="p-8 text-center text-gray-500">Você não tem permissão para acessar este módulo.</div>;
@@ -33,11 +41,11 @@ export default function Financeiro() {
       </div>
 
       {contratoId ? (
-        <ContratoFinanceiro contratoId={contratoId} onVoltar={() => setParams({})} />
+        <ContratoFinanceiro contratoId={contratoId} onVoltar={() => abrir(null)} />
       ) : (
         <>
           <AjusteSaldos />
-          <ListaContratosFinanceiro onEscolher={(id) => setParams({ contrato: id })} />
+          <ListaContratosFinanceiro onEscolher={abrir} />
         </>
       )}
     </div>

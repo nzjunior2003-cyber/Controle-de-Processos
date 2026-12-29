@@ -82,6 +82,27 @@ describe('Financeiro: busca e lista de contratos', () => {
     confirmar.mockRestore();
   });
 
+  it('botão Filtros: abre os campos, filtra, mostra a quantidade e limpa', () => {
+    montar();
+    expect(screen.queryByLabelText('Pagamento')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Filtros' }));
+    fireEvent.change(screen.getByLabelText('Pagamento'), { target: { value: 'pago' } });
+    expect(screen.queryByText('CORREIOS')).toBeNull();
+    expect(screen.getByText('WEBTRIP AGÊNCIA DE VIAGENS')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filtros (1)' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/1 contrato\(s\) · 1 fatura\(s\)/);
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByText('CORREIOS')).toBeTruthy();
+  });
+
+  it('os filtros continuam ao abrir um contrato e voltar', () => {
+    montar('/sistema/financeiro?pagamento=pago');
+    fireEvent.click(screen.getByRole('link', { name: /133\/2024/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Voltar à lista/ }));
+    expect(screen.getByRole('button', { name: 'Filtros (1)' })).toBeTruthy();
+    expect(screen.queryByText('CORREIOS')).toBeNull();
+  });
+
   it('demandante não acessa', () => {
     perfil = 'demandante';
     montar();
