@@ -22,6 +22,8 @@ function montar(processos: Documento[], opcoes: { conflito?: boolean } = {}) {
       if (opcoes.conflito) throw new ErroConflito("x");
       gravados.push({ id: p.dados.id, campos, auditoria });
     },
+    buscar: async () => [],
+    gravarJunto: async () => {},
   };
   const s = criarServicosEscrita(fonte, () => AGORA, async () => ({ [RITO]: ["DFD", "Termo de Referência", "Parecer Jurídico"] }));
   return { s, gravados, fonte };

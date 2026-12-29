@@ -9,9 +9,11 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import type { FonteDados } from "./firestoreRest";
 import { criarServicosEscrita, ErroDePedido, NOMES_CAMPOS_VAZIOS, type ServicosEscrita } from "./escrita";
+import { CAMPOS_CONTRATO_SO_VAZIOS, CAMPOS_CONTRATO_TROCAVEIS, criarServicosContratos, type ServicosContratos } from "./escritaContratos";
 import type { FonteEscrita } from "./escritaRest";
 import { criarServicos, type Servicos } from "./servicos";
 import { identificarAgente, lerAgentes, podeGravar, tokenDoCabecalho, type AgenteToken } from "./tokens";
+import { criarLimitador } from "./validacao";
 
 type Params = Record<string, unknown>;
 
@@ -53,7 +55,7 @@ export const FERRAMENTAS: Ferramenta[] = [
 ];
 
 interface FerramentaEscrita extends Omit<Ferramenta, "executar"> {
-  executar: (s: ServicosEscrita, agente: string, p: Params) => Promise<unknown>;
+  executar: (s: ServicosEscrita & ServicosContratos, agente: string, p: Params) => Promise<unknown>;
 }
 
 const PROCESSO = {
@@ -61,6 +63,34 @@ const PROCESSO = {
   ordem: { type: "integer", description: "Nº de ordem; só quando houver mais de um processo com o mesmo PAE" },
   simular: { type: "boolean", description: "true = mostra o antes e o depois sem gravar" },
 };
+
+const SIMULAR = PROCESSO.simular;
+const CONTRATO = {
+  contrato: { type: "string", description: "Número do contrato (ex.: 045/2024)" },
+  cnpj: { type: "string", description: "CNPJ da empresa; só quando houver mais de um contrato com o mesmo número" },
+  simular: SIMULAR,
+};
+const ATA = {
+  numero: { type: "string", description: "Número da ata (ex.: 023/2025)" },
+  pae: { type: "string", description: "PAE do processo que deu origem" },
+  objeto: { type: "string", description: "Se faltar, usa o objeto do processo" },
+  orgao_gerenciador: { type: "string", description: "Órgão dono da ata; obrigatório em adesão e partícipe" },
+  fornecedor: { type: "string", description: "Razão social" },
+  cnpj_fornecedor: { type: "string" },
+  email_fornecedor: { type: "string" },
+  telefone_fornecedor: { type: "string" },
+  inicio_vigencia: { type: "string", description: "AAAA-MM-DD" },
+  fim_vigencia: { type: "string", description: "AAAA-MM-DD" },
+  data_publicacao: { type: "string", description: "AAAA-MM-DD" },
+  doe: { type: "string", description: "Nº do Diário Oficial" },
+  valor_total: { type: "number", description: "Em reais; dispensável se informar os itens" },
+  itens: {
+    type: "array",
+    items: { type: "object", properties: { descricao: { type: "string" }, quantidade: { type: "number" }, valor_unitario: { type: "number" } }, required: ["descricao", "quantidade", "valor_unitario"] },
+  },
+  simular: SIMULAR,
+};
+const ATA_OBRIGATORIOS = ["numero", "pae", "fornecedor", "cnpj_fornecedor", "fim_vigencia"];
 
 export const FERRAMENTAS_ESCRITA: FerramentaEscrita[] = [
   {
@@ -96,6 +126,47 @@ export const FERRAMENTAS_ESCRITA: FerramentaEscrita[] = [
     schema: { type: "object", properties: { ...PROCESSO, campos: { type: "object", description: "Nome do campo e valor" } }, required: ["pae", "campos"] },
     executar: (s, a, p) => s.preencherCamposVazios(a, p),
   },
+  {
+    nome: "atualizar_contrato",
+    descricao: `GRAVA dados cadastrais de um contrato. Podem ser trocados: ${CAMPOS_CONTRATO_TROCAVEIS.join(", ")}. Só são preenchidos se estiverem vazios: ${CAMPOS_CONTRATO_SO_VAZIOS.join(", ")} (datas AAAA-MM-DD). Não muda valor, saldo nem prorroga vigência.`,
+    schema: { type: "object", properties: { ...CONTRATO, campos: { type: "object", description: "Nome do campo e valor" } }, required: ["contrato", "campos"] },
+    executar: (s, a, p) => s.atualizarContrato(a, p),
+  },
+  {
+    nome: "lancar_pagamento",
+    descricao: "GRAVA um novo pagamento (fatura) num contrato e DESCONTA o valor do saldo. Entra sempre como 'em tramitação'. Recusa PAE ou NF já lançados no contrato e valor acima do saldo. Use simular=true antes, para conferir o saldo.",
+    schema: {
+      type: "object",
+      properties: {
+        ...CONTRATO,
+        pae_fatura: { type: "string", description: "PAE da fatura" },
+        competencia: { type: "string", description: "Mês da fatura (AAAA-MM)" },
+        documentos: {
+          type: "array", description: "NFs/faturas deste pagamento",
+          items: { type: "object", properties: { tipo: { type: "string", enum: ["NF", "Fatura", "Recibo", "Outro"] }, numero: { type: "string" }, valor: { type: "number", description: "Em reais, ex.: 1500.75" } }, required: ["numero"] },
+        },
+        valor_total: { type: "number", description: "Em reais; obrigatório se algum documento estiver sem valor" },
+        empenhos: { type: "array", items: { type: "string" }, description: "Números das NEs já cadastradas no contrato" },
+        setor: { type: "string", description: "Onde o pagamento está" },
+        etapa: { type: "string" },
+        observacao: { type: "string" },
+      },
+      required: ["contrato", "pae_fatura", "competencia", "documentos"],
+    },
+    executar: (s, a, p) => s.lancarPagamento(a, p),
+  },
+  {
+    nome: "cadastrar_arp",
+    descricao: "GRAVA uma nova Ata de Registro de Preços: tipo 'gerenciador' (o CBMPA é o dono da ata) ou 'adesao' (carona em ata de outro órgão). Recusa ata já cadastrada.",
+    schema: { type: "object", properties: { tipo: { type: "string", enum: ["gerenciador", "adesao"] }, ...ATA }, required: ["tipo", ...ATA_OBRIGATORIOS] },
+    executar: (s, a, p) => s.cadastrarArp(a, p),
+  },
+  {
+    nome: "cadastrar_participe",
+    descricao: "GRAVA uma nova ata em que o CBMPA é PARTÍCIPE (participou do registro de preços de outro órgão). Recusa ata já cadastrada.",
+    schema: { type: "object", properties: ATA, required: [...ATA_OBRIGATORIOS, "orgao_gerenciador"] },
+    executar: (s, a, p) => s.cadastrarParticipe(a, p),
+  },
 ];
 
 export interface OpcoesAgente {
@@ -108,7 +179,11 @@ export interface OpcoesAgente {
 export function criarRotasAgente({ fonte, fonteEscrita = null, agentes = lerAgentes() }: OpcoesAgente): express.Router {
   const router = express.Router();
   const servicos = fonte ? criarServicos(fonte) : null;
-  const servicosEscrita = fonteEscrita ? criarServicosEscrita(fonteEscrita) : null;
+  const relogio = () => new Date();
+  const limitador = criarLimitador(relogio);
+  const servicosEscrita = fonteEscrita
+    ? { ...criarServicosEscrita(fonteEscrita, relogio, undefined, limitador), ...criarServicosContratos(fonteEscrita, relogio, limitador) }
+    : null;
 
   // Limite por token (60 consultas por minuto): impede um agente em laço de estourar a cota do Firestore.
   const limite = rateLimit({
@@ -165,19 +240,19 @@ export function criarRotasAgente({ fonte, fonteEscrita = null, agentes = lerAgen
     res.json(disponiveis(req).map(({ nome, descricao, schema }) => ({ nome, descricao, parametros: schema })));
   });
 
-  router.post("/api/agente/:ferramenta", express.json({ limit: "8kb" }), async (req, res) => {
+  router.post("/api/agente/:ferramenta", express.json({ limit: "64kb" }), async (req, res) => {
     try {
       res.json(await rodar(req, req.params.ferramenta, (req.body ?? {}) as Params));
     } catch (e) {
       if (e instanceof ErroDePedido) return res.status(422).json(recusa(e));
       if ((e as { codigo?: number }).codigo === 404) return res.status(404).json({ error: "Ferramenta desconhecida." });
       console.error("[agente] erro:", e instanceof Error ? e.message : e);
-      res.status(500).json({ error: "Falha no servidor. Se era uma gravação, consulte o processo antes de repetir." });
+      res.status(500).json({ error: "Falha no servidor. Se era uma gravação, consulte o registro antes de repetir." });
     }
   });
 
   // MCP (Streamable HTTP, sem sessão): JSON-RPC 2.0 com initialize, tools/list e tools/call.
-  router.post("/mcp", express.json({ limit: "16kb" }), async (req, res) => {
+  router.post("/mcp", express.json({ limit: "64kb" }), async (req, res) => {
     const msg = req.body as { jsonrpc?: string; id?: unknown; method?: string; params?: { name?: string; arguments?: Params } };
     const ok = (result: unknown) => res.json({ jsonrpc: "2.0", id: msg.id ?? null, result });
     const erro = (code: number, message: string) => res.json({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });
@@ -199,7 +274,7 @@ export function criarRotasAgente({ fonte, fonteEscrita = null, agentes = lerAgen
           if (e instanceof ErroDePedido) return ok({ isError: true, content: [{ type: "text", text: JSON.stringify(recusa(e)) }] });
           if ((e as { codigo?: number }).codigo === 404) return erro(-32602, "Ferramenta desconhecida");
           console.error("[agente] erro:", e instanceof Error ? e.message : e);
-          return ok({ isError: true, content: [{ type: "text", text: "Falha no servidor. Se era uma gravação, consulte o processo antes de repetir." }] });
+          return ok({ isError: true, content: [{ type: "text", text: "Falha no servidor. Se era uma gravação, consulte o registro antes de repetir." }] });
         }
       }
       default:
