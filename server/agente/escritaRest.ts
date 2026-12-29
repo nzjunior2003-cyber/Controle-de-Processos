@@ -1,8 +1,8 @@
 /**
  * Gravação no Firestore para os agentes, com conta de serviço PRÓPRIA (FIREBASE_ESCRITA_AGENTE_JSON,
- * separada das de leitura). O servidor grava por fora das Rules, então a trava está aqui: só
- * ATUALIZA documentos de `processos`, só nos campos da lista fechada, e cada gravação leva junto,
- * na mesma operação, o registro de auditoria. Não existe caminho para criar nem apagar processo.
+ * separada das de leitura). O servidor grava por fora das Rules, então a trava está aqui: listas
+ * fechadas do que pode ser atualizado e criado, por coleção e campo, e cada gravação leva junto,
+ * na mesma operação, o registro de auditoria. Não existe caminho para apagar nada.
  */
 import { randomUUID } from "node:crypto";
 import { google } from "googleapis";
@@ -16,11 +16,45 @@ export const CAMPOS_GRAVAVEIS = new Set([
   "haveraFaseExterna", "dispensaAteMetadeLimite",
 ]);
 
+/** O que pode ser ATUALIZADO fora de processos: só em contratos. Saldo entra por causa do pagamento lançado. */
+export const CAMPOS_CONTRATO = new Set([
+  "contatosFornecedor", "contatoEmail", "contatoTelefone", "portaria", "fonteRecurso", "naturezaDespesa", "categoria", "dotacao", "doe",
+  "fiscalTitularCargo", "fiscalTitularMf", "fiscalTitularUbm", "fiscalTitularContato",
+  "fiscalSuplenteCargo", "fiscalSuplenteMf", "fiscalSuplenteUbm", "fiscalSuplenteContato",
+  "cnpj", "pae", "prd", "empenho", "inicioVigencia", "fimVigencia", "fiscalTitular", "fiscalSuplente",
+  "saldoAtualFinanceiro", "atualizado_em",
+]);
+
+/** O que pode ser CRIADO, e com quais campos. */
+export const CAMPOS_CRIACAO: Record<string, ReadonlySet<string>> = {
+  pagamentos: new Set([
+    "contratoId", "paeFatura", "documentos", "valorTotal", "empenhoIds", "ordensBancarias", "impostos", "classificacao", "fonteRecurso",
+    "competencia", "setorAtual", "etapa", "status", "autenticado", "historico", "observacao", "valorAbatidoSaldo", "criado_em", "atualizado_em",
+  ]),
+  procedimentos: new Set([
+    "pae", "numero", "modalidade", "objeto", "fase", "dataPublicacao", "previsaoAbertura", "registroPrecos", "orgaoGerenciador",
+    "inicioVigencia", "vigenciaArp", "doe", "fornecedor", "fornecedorNome", "fornecedorEmail", "fornecedorTelefone", "valorHomologado",
+    "itens", "criado_em", "atualizado_em",
+  ]),
+};
+
+/** Consultas que as gravações precisam fazer antes (para achar o registro e barrar repetição). */
+const CONSULTAS_PERMITIDAS: Record<string, string[]> = {
+  contratos: ["numero"], pagamentos: ["contratoId"], execucoes: ["contratoId"], empenhos: ["contratoId"], procedimentos: ["numero", "pae"],
+};
+
 export interface ProcessoLido {
   dados: Documento;
   /** Versão lida: a gravação só vale se o processo não mudou desde então. */
   versao: string;
 }
+
+/** Documento de qualquer coleção, com a versão lida. */
+export type DocumentoLido = ProcessoLido;
+
+export type Operacao =
+  | { tipo: "atualizar"; colecao: "contratos"; lido: DocumentoLido; campos: Record<string, unknown> }
+  | { tipo: "criar"; colecao: "pagamentos" | "procedimentos"; id: string; campos: Record<string, unknown> };
 
 export interface RegistroAuditoria { usuarioId: string; usuarioNome: string; resumo: string }
 
@@ -30,6 +64,10 @@ export interface FonteEscrita {
   ajustesRito(): Promise<Documento[]>;
   /** Atualiza o processo e grava a auditoria juntos. Lança ErroConflito se o processo mudou desde a leitura. */
   gravar(processo: ProcessoLido, campos: Record<string, unknown>, auditoria: RegistroAuditoria): Promise<void>;
+  /** Documentos em que `campo` é um dos valores (até 30). */
+  buscar(colecao: string, campo: string, valores: string[]): Promise<DocumentoLido[]>;
+  /** Todas as operações juntas, ou nenhuma; a auditoria é da primeira. Lança ErroConflito se algo mudou ou já existe. */
+  gravarJunto(operacoes: Operacao[], auditoria: RegistroAuditoria): Promise<void>;
 }
 
 export class ErroConflito extends Error {}
@@ -77,6 +115,48 @@ export function montarGravacao(
   };
 }
 
+const idValido = (id: string) => /^[A-Za-z0-9_-]{1,200}$/.test(id);
+
+/** Corpo do commit de criação/atualização fora de processos, conferido contra as listas fechadas. */
+export function montarGravacaoJunta(raiz: string, operacoes: Operacao[], auditoria: RegistroAuditoria, idLog: string): { writes: Record<string, unknown>[] } {
+  if (operacoes.length === 0) throw new Error("nada a gravar");
+  const writes = operacoes.map((o) => {
+    const criar = o.tipo === "criar";
+    const id = criar ? o.id : o.lido.dados.id;
+    const permitidos = criar
+      ? (Object.hasOwn(CAMPOS_CRIACAO, o.colecao) ? CAMPOS_CRIACAO[o.colecao] : undefined)
+      : o.colecao === "contratos" ? CAMPOS_CONTRATO : undefined;
+    if (!permitidos) throw new Error("coleção não permitida");
+    if (!id || !idValido(id)) throw new Error("documento inválido");
+    if (!criar && !o.lido.versao) throw new Error("versão do documento ausente");
+    const nomes = Object.keys(o.campos).filter((c) => o.campos[c] !== undefined);
+    const proibido = nomes.find((c) => !permitidos.has(c));
+    if (nomes.length === 0 || proibido) throw new Error(`campo não permitido: ${proibido ?? "(nenhum)"}`);
+    return {
+      update: { name: `${raiz}/${o.colecao}/${id}`, fields: codificarCampos(o.campos) },
+      ...(criar ? {} : { updateMask: { fieldPaths: nomes } }),
+      currentDocument: criar ? { exists: false } : { updateTime: o.lido.versao },
+    };
+  });
+  const principal = operacoes[0];
+  return {
+    writes: [
+      ...writes,
+      {
+        update: {
+          name: `${raiz}/logs_auditoria/${idLog}`,
+          fields: codificarCampos({
+            colecao: principal.colecao, documentoId: principal.tipo === "criar" ? principal.id : principal.lido.dados.id,
+            acao: principal.tipo === "criar" ? "CREATE" : "UPDATE", ...auditoria,
+          }),
+        },
+        currentDocument: { exists: false },
+        updateTransforms: [{ fieldPath: "dataHora", setToServerValue: "REQUEST_TIME" }],
+      },
+    ],
+  };
+}
+
 /** `null` quando o servidor não tem a credencial de escrita configurada. */
 export function criarFonteEscrita(): FonteEscrita | null {
   const conta = lerConta(process.env.FIREBASE_ESCRITA_AGENTE_JSON);
@@ -98,7 +178,7 @@ export function criarFonteEscrita(): FonteEscrita | null {
     if (resp.ok) return resp.json();
     const erro = (await resp.json().catch(() => null)) as { error?: { status?: string } } | null;
     const status = erro?.error?.status ?? "";
-    if (metodo === "commit" && ["FAILED_PRECONDITION", "ABORTED", "NOT_FOUND"].includes(status)) throw new ErroConflito(status);
+    if (metodo === "commit" && ["FAILED_PRECONDITION", "ABORTED", "NOT_FOUND", "ALREADY_EXISTS"].includes(status)) throw new ErroConflito(status);
     throw new Error(`Firestore respondeu ${resp.status} ${status}`);
   }
 
@@ -119,6 +199,16 @@ export function criarFonteEscrita(): FonteEscrita | null {
     ajustesRito: async () => (await consultar({ from: [{ collectionId: "ajustes_rito" }] })).map((d) => d.dados),
     async gravar(processo, campos, auditoria) {
       await chamar("commit", montarGravacao(raiz, processo, campos, auditoria, randomUUID()));
+    },
+    async buscar(colecao, campo, valores) {
+      if (!Object.hasOwn(CONSULTAS_PERMITIDAS, colecao) || !CONSULTAS_PERMITIDAS[colecao].includes(campo)) throw new Error("consulta não permitida");
+      return consultar({
+        from: [{ collectionId: colecao }],
+        where: { fieldFilter: { field: { fieldPath: campo }, op: "IN", value: codificar(valores.slice(0, 30)) } },
+      });
+    },
+    async gravarJunto(operacoes, auditoria) {
+      await chamar("commit", montarGravacaoJunta(raiz, operacoes, auditoria, randomUUID()));
     },
   };
 }

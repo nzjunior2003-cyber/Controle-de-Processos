@@ -14,13 +14,9 @@ import { LIMITE_CARACTERES_ANDAMENTO } from "../../src/lib/travaSincronizacao";
 import type { Processo } from "../../src/types";
 import { criarChecklists } from "./checklists";
 import { ErroConflito, type FonteEscrita, type ProcessoLido } from "./escritaRest";
+import { chave, criarLimitador, ErroDePedido, lerTexto, opcaoDaLista, vazio, type Limitador, type Params } from "./validacao";
 
-type Params = Record<string, unknown>;
-
-/** Erro cuja mensagem é para o agente ler (pedido inválido), e não falha do servidor. */
-export class ErroDePedido extends Error {
-  constructor(mensagem: string, readonly detalhes: Record<string, unknown> = {}) { super(mensagem); }
-}
+export { ErroDePedido };
 
 export interface ServicosEscrita {
   registrarAndamento(agente: string, p: Params): Promise<unknown>;
@@ -29,30 +25,7 @@ export interface ServicosEscrita {
   preencherCamposVazios(agente: string, p: Params): Promise<unknown>;
 }
 
-const LIMITE_POR_HORA = 300;
 const MOTIVO_MINIMO = 10;
-
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const chave = (s: string) => semAcento(s).replace(/[^a-z0-9]+/g, " ").trim();
-const vazio = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
-
-/** Texto numa linha só, sem caracteres de controle nem começo de fórmula (o andamento vai para a planilha). */
-function lerTexto(v: unknown, nome: string, max: number): string {
-  if (typeof v !== "string") throw new ErroDePedido(`Informe "${nome}" como texto.`);
-  // eslint-disable-next-line no-control-regex
-  const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  if (!t) throw new ErroDePedido(`"${nome}" não pode ser vazio.`);
-  if (t.length > max) throw new ErroDePedido(`"${nome}" passa de ${max} caracteres.`);
-  if (/^[=+@]/.test(t)) throw new ErroDePedido(`"${nome}" não pode começar com "=", "+" ou "@".`);
-  return t;
-}
-
-function opcaoDaLista(v: unknown, nome: string, opcoes: string[]): string {
-  const alvo = chave(lerTexto(v, nome, 200));
-  const achada = opcoes.find((o) => chave(o) === alvo);
-  if (!achada) throw new ErroDePedido(`Valor inválido para "${nome}".`, { opcoes });
-  return achada;
-}
 
 function booleano(v: unknown, nome: string): boolean {
   if (typeof v !== "boolean") throw new ErroDePedido(`"${nome}" deve ser true ou false.`);
@@ -94,16 +67,8 @@ export function criarServicosEscrita(
   fonte: FonteEscrita,
   agora: () => Date = () => new Date(),
   checklists: () => Promise<Record<string, string[]>> = criarChecklists(fonte),
+  limitador: Limitador = criarLimitador(agora),
 ): ServicosEscrita {
-  const gravacoes = new Map<string, number[]>();
-
-  function conferirLimite(agente: string) {
-    const corte = agora().getTime() - 3_600_000;
-    const recentes = (gravacoes.get(agente) ?? []).filter((t) => t > corte);
-    gravacoes.set(agente, recentes);
-    if (recentes.length >= LIMITE_POR_HORA) throw new ErroDePedido(`Limite de ${LIMITE_POR_HORA} gravações por hora atingido. Tente mais tarde.`);
-  }
-
   async function acharProcesso(p: Params): Promise<{ lido: ProcessoLido; proc: Processo }> {
     const pae = lerTexto(p.pae, "pae", 60);
     const principal = chavesPae(pae)[0];
@@ -129,7 +94,7 @@ export function criarServicosEscrita(
     const depois = recorte(campos);
     const simulado = p.simular === true;
     if (!simulado) {
-      conferirLimite(agente);
+      limitador.conferir(agente);
       const usuarioId = idDoAgente(agente);
       const resumo = resumirAuditoria("UPDATE", depois, antes) + (extras.motivo ? ` — motivo: ${extras.motivo}` : "");
       try {
@@ -138,7 +103,7 @@ export function criarServicosEscrita(
         if (e instanceof ErroConflito) throw new ErroDePedido("O processo foi alterado por outra pessoa neste instante. Consulte de novo e repita.");
         throw e;
       }
-      gravacoes.get(agente)!.push(agora().getTime());
+      limitador.contar(agente);
     }
     return { gravado: !simulado, ...(simulado ? { simulacao: true } : {}), pae: lido.dados.numero_processo, objeto: lido.dados.objeto, antes, depois, ...extras.resposta };
   }
