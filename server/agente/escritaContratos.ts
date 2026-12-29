@@ -8,12 +8,12 @@ import { randomUUID } from "node:crypto";
 import { idDoAgente, nomeDoAgente } from "../../src/lib/agentes";
 import { resumirAuditoria } from "../../src/lib/auditoria";
 import { CATEGORIAS_CONTRATO } from "../../src/lib/categoriasContratos";
-import { OPCOES_FONTE_RECURSO_CONTRATO, OPCOES_NATUREZA_DESPESA_CONTRATO, pareceNomeDeFiscal } from "../../src/lib/contratos";
+import { OPCOES_FONTE_RECURSO_CONTRATO, OPCOES_NATUREZA_DESPESA_CONTRATO, pareceNomeDeFiscal, type ExecucaoContrato } from "../../src/lib/contratos";
 import { registrarAndamento, statusDoPagamento, valorASerAbatido } from "../../src/lib/financeiro";
 import { execucaoEhCobranca } from "../../src/lib/notificacoesPagamento";
 import { limparClassificacoes } from "../../src/lib/orcamento";
 import { chavesPae } from "../../src/lib/ordemProcesso";
-import type { Contrato, DocumentoPagamento, Empenho, ExecucaoContrato, PagamentoContrato } from "../../src/types";
+import type { Contrato, DocumentoPagamento, Empenho, PagamentoContrato } from "../../src/types";
 import { ErroConflito, type DocumentoLido, type FonteEscrita, type Operacao } from "./escritaRest";
 import {
   chave, ErroDePedido, grafiasDoNumero, lerCnpj, lerData, lerEmail, lerNumeroAno, lerTexto, lerValor, opcaoDaLista, vazio,
