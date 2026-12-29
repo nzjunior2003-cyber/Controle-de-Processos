@@ -34,7 +34,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   },
   {
     nome: "saldo_contrato",
-    descricao: "Saldo financeiro de contratos: valor global, total pago, a pagar e saldo atual. Busque por número do contrato, PAE, empresa ou CNPJ.",
+    descricao: "Saldo financeiro de contratos: valor global, total pago, a pagar e saldo atual (já descontados os pagamentos lançados, mesmo os ainda não pagos). Busque por número do contrato, PAE, empresa ou CNPJ.",
     schema: { type: "object", properties: { busca: { type: "string", description: "Número, PAE, empresa ou CNPJ" } }, required: ["busca"] },
     executar: (s, p) => s.saldoContrato({ busca: str(p.busca) ?? "" }),
   },

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, FileText, Paperclip, PlusCircle, Trash2, Upload, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { useApp } from '../../context/AppContext';
-import { situacaoDaNf, valorAPagarDoContrato } from '../../lib/financeiro';
+import { situacaoDaNf, valorSemPagamentoLancado } from '../../lib/financeiro';
 import { execucaoEhCobranca as execucaoEhCobrancaPaga } from '../../lib/notificacoesPagamento';
 import { uploadArquivoContrato } from '../../lib/driveUploadService';
 import {
@@ -214,7 +214,7 @@ export default function ExecucaoModal({
 
   const { pagamentos } = useApp();
   const execucoesDoContrato = execucoes.filter((e) => e.contratoId === contrato.id);
-  const aPagar = valorAPagarDoContrato(contrato.id, execucoes, pagamentos);
+  const aPagar = valorSemPagamentoLancado(contrato.id, execucoes, pagamentos);
   const valorExecutado = execucoesDoContrato.reduce((acc, atual) => acc + atual.valor, 0);
   const saldo = contrato.saldoAtualFinanceiro ?? (contrato.valorGlobal || 0) - valorExecutado;
   const percExec = contrato.valorGlobal
@@ -456,8 +456,8 @@ export default function ExecucaoModal({
                 <p className="text-xs text-gray-500 uppercase font-medium">Saldo Restante</p>
                 <p className="text-xl font-bold text-emerald-600">{formatarMoeda(saldo)}</p>
                 {aPagar > 0 && (
-                  <p className="text-xs text-amber-700 mt-1" title="NFs lançadas que o Financeiro ainda não registrou como pagas — só saem do saldo depois do pagamento.">
-                    {formatarMoeda(aPagar)} a pagar (já lançado) · disponível {formatarMoeda(saldo - aPagar)}
+                  <p className="text-xs text-amber-700 mt-1" title="NFs lançadas pelo fiscal que ainda não têm pagamento no Financeiro — saem do saldo quando o pagamento é lançado.">
+                    {formatarMoeda(aPagar)} em NFs sem pagamento lançado · disponível {formatarMoeda(saldo - aPagar)}
                   </p>
                 )}
               </div>

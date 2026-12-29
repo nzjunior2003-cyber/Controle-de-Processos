@@ -259,6 +259,7 @@ interface AppContextData {
   addPagamento: (dados: Omit<PagamentoContrato, 'id' | 'criado_em' | 'atualizado_em'>) => Promise<string>;
   updatePagamento: (id: string, dados: Partial<PagamentoContrato>) => Promise<void>;
   deletePagamento: (id: string) => Promise<void>;
+  descontarPagamentosLancados: (ids: string[]) => Promise<void>;
   addDotacao: (dados: Omit<DotacaoOrcamentaria, 'id' | 'criado_em' | 'atualizado_em'>) => Promise<string>;
   updateDotacao: (id: string, dados: Partial<DotacaoOrcamentaria>) => Promise<void>;
   deleteDotacao: (id: string) => Promise<void>;
@@ -1722,7 +1723,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         throw new Error('Contrato não encontrado.');
       }
       const contrato = contratoSnap.data() as Contrato;
-      // O valor só sai do saldo quando o Financeiro registra o pagamento;
+      // O valor só sai do saldo quando o Financeiro lança o pagamento;
       // aqui abate apenas a quantidade (a NF fica "a pagar").
       const saldo = abaterSaldo(contrato, dados, { financeiro: false });
       const itensAtualizados = abaterItens(contrato.itens, dados.itensConsumidos);
@@ -2099,25 +2100,25 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   /**
    * Grava o pagamento e ajusta o saldo financeiro do contrato numa única
-   * transação: o saldo só cai quando a fatura está **paga**, e volta se ela
-   * for revertida, arquivada ou excluída. `valorAbatidoSaldo` guarda quanto
-   * já foi abatido, então reeditar nunca abate duas vezes.
+   * transação: o saldo cai assim que o pagamento é **lançado**, e volta se ele
+   * for arquivado ou excluído. `valorAbatidoSaldo` guarda quanto já foi
+   * abatido — lido de novo aqui dentro, então reeditar (ou duas pessoas
+   * gravando juntas) nunca abate duas vezes.
    */
   const gravarPagamentoComSaldo = useCallback(
-    async (id: string | null, dados: Partial<PagamentoContrato>, anterior?: PagamentoContrato) => {
+    async (id: string | null, dados: Partial<PagamentoContrato>) => {
       const db = requireDb();
       const agora = new Date().toISOString();
       const pagamentoRef = id ? doc(db, 'pagamentos', id) : doc(collection(db, 'pagamentos'));
-      const resultado: PagamentoContrato = {
-        ...(anterior ?? ({} as PagamentoContrato)),
-        ...dados,
-      };
-      const contratoNovo = resultado.contratoId;
-      const contratoAnterior = anterior?.contratoId;
-      const desejado = valorASerAbatido(resultado, execucoes);
-      const jaAbatido = anterior ? valorJaAbatido(anterior, execucoes) : 0;
 
       await runTransaction(db, async (transacao) => {
+        const anterior = id ? ((await transacao.get(pagamentoRef)).data() as PagamentoContrato | undefined) : undefined;
+        if (id && !anterior) throw new Error('Este pagamento não existe mais.');
+        const resultado = { ...anterior, ...dados } as PagamentoContrato;
+        const contratoNovo = resultado.contratoId;
+        const contratoAnterior = anterior?.contratoId;
+        const desejado = valorASerAbatido(resultado, execucoes);
+        const jaAbatido = anterior ? valorJaAbatido(anterior, execucoes) : 0;
         const idsContratos = Array.from(new Set([contratoNovo, contratoAnterior].filter(Boolean))) as string[];
         const snaps = new Map(
           await Promise.all(
@@ -2177,7 +2178,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const updatePagamento = useCallback(
     async (id: string, dados: Partial<PagamentoContrato>) => {
       const anterior = pagamentos.find((p) => p.id === id);
-      await gravarPagamentoComSaldo(id, dados, anterior);
+      await gravarPagamentoComSaldo(id, dados);
       await registrarAuditoria('pagamentos', id, 'UPDATE', dados, anterior);
       if (anterior) {
         const resultado = { ...anterior, ...dados };
@@ -2185,6 +2186,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
     },
     [gravarPagamentoComSaldo, registrarAuditoria, pagamentos, avisarFiscaisDoPagamento],
+  );
+  /** Desconta do saldo os pagamentos lançados antes de o desconto passar a ser no lançamento. */
+  const descontarPagamentosLancados = useCallback(
+    async (ids: string[]) => {
+      for (const id of ids) {
+        await gravarPagamentoComSaldo(id, {});
+        await registrarAuditoria('pagamentos', id, 'UPDATE', { ajuste: 'descontado do saldo do contrato' });
+      }
+    },
+    [gravarPagamentoComSaldo, registrarAuditoria],
   );
   const deletePagamento = useCallback(
     async (id: string) => {
@@ -2692,6 +2703,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addPagamento,
       updatePagamento,
       deletePagamento,
+      descontarPagamentosLancados,
       addDotacao,
       updateDotacao,
       deleteDotacao,
@@ -2787,6 +2799,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addPagamento,
       updatePagamento,
       deletePagamento,
+      descontarPagamentosLancados,
       addDotacao,
       updateDotacao,
       deleteDotacao,

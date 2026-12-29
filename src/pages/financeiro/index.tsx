@@ -1,6 +1,7 @@
 import { DollarSign } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import AjusteSaldos from './AjusteSaldos';
 import ContratoFinanceiro from './ContratoFinanceiro';
 import ListaContratosFinanceiro from './ListaContratosFinanceiro';
 
@@ -34,7 +35,10 @@ export default function Financeiro() {
       {contratoId ? (
         <ContratoFinanceiro contratoId={contratoId} onVoltar={() => setParams({})} />
       ) : (
-        <ListaContratosFinanceiro onEscolher={(id) => setParams({ contrato: id })} />
+        <>
+          <AjusteSaldos />
+          <ListaContratosFinanceiro onEscolher={(id) => setParams({ contrato: id })} />
+        </>
       )}
     </div>
   );

@@ -5,6 +5,8 @@ import {
   situacaoDaNf,
   valorASerAbatido,
   valorAPagarDoContrato,
+  valorSemPagamentoLancado,
+  pagamentosForaDoSaldo,
   valorJaAbatido,
   competenciaDoPagamento,
   descreverAndamento,
@@ -260,13 +262,13 @@ describe('totalPagoPorFonte — só o que foi pago', () => {
   });
 });
 
-describe('saldo do contrato só cai com o pagamento', () => {
+describe('saldo do contrato cai com o pagamento lançado', () => {
   const novaNf = { id: 'e1', contratoId: 'c1', valor: 700, saldoFinanceiroAbatido: false };
   const nfAntiga = { id: 'e2', contratoId: 'c1', valor: 300 };
 
-  it('em tramitação ou arquivado não abate nada', () => {
+  it('lançado (em tramitação) já abate; arquivado não abate nada', () => {
     const base = { valorTotal: 700, documentos: [{ tipo: 'NF' as const, numero: '1', execucaoId: 'e1' }] };
-    expect(valorASerAbatido({ ...base, status: 'em_tramitacao' }, [novaNf])).toBe(0);
+    expect(valorASerAbatido({ ...base, status: 'em_tramitacao' }, [novaNf])).toBe(700);
     expect(valorASerAbatido({ ...base, status: 'arquivado' }, [novaNf])).toBe(0);
   });
 
@@ -302,6 +304,25 @@ describe('saldo do contrato só cai com o pagamento', () => {
     const pagos = [{ status: 'pago' as const, documentos: [{ tipo: 'NF' as const, numero: '1', execucaoId: 'e1' }] }];
     expect(valorAPagarDoContrato('c1', execs, pagos)).toBe(50);
     expect(valorAPagarDoContrato('c1', execs, [])).toBe(750);
+  });
+
+  it('sem pagamento lançado: NF de pagamento já descontado não conta duas vezes', () => {
+    const doc = [{ tipo: 'NF' as const, numero: '1', execucaoId: 'e1' }];
+    expect(valorSemPagamentoLancado('c1', [novaNf], [{ status: 'em_tramitacao', documentos: doc, valorAbatidoSaldo: 700 }])).toBe(0);
+    expect(valorSemPagamentoLancado('c1', [novaNf], [{ status: 'em_tramitacao', documentos: doc, valorAbatidoSaldo: 0 }])).toBe(700);
+    expect(valorSemPagamentoLancado('c1', [novaNf], [])).toBe(700);
+  });
+
+  it('fora do saldo: só os lançados que ainda não foram descontados', () => {
+    const lista = [
+      fatura({ id: 'novo', valorTotal: 100, status: 'em_tramitacao', valorAbatidoSaldo: 100 }),
+      fatura({ id: 'antigo', valorTotal: 200, status: 'em_tramitacao', valorAbatidoSaldo: 0 }),
+      fatura({ id: 'pago', valorTotal: 300, status: 'pago', valorAbatidoSaldo: 300 }),
+      fatura({ id: 'arquivado', valorTotal: 400, status: 'arquivado', valorAbatidoSaldo: 0 }),
+      fatura({ id: 'legado', status: undefined, valorTotal: undefined, valorPago: 500 }),
+      fatura({ id: 'nf-desconhecida', valorTotal: 600, status: 'em_tramitacao', valorAbatidoSaldo: 0, documentos: [{ tipo: 'NF', numero: '9', execucaoId: 'sumiu' }] }),
+    ];
+    expect(pagamentosForaDoSaldo(lista, []).map((x) => [x.pagamento.id, x.valor])).toEqual([['antigo', 200]]);
   });
 });
 

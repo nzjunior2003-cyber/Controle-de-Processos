@@ -182,15 +182,15 @@ export function descreverAndamento(p: Pick<PagamentoContrato, 'setorAtual' | 'et
 
 /**
  * Quanto uma fatura deve tirar do saldo financeiro do contrato: o valor total
- * quando está **paga**, menos o que veio de NFs antigas (já abatidas ao serem
- * lançadas — ver `ExecucaoContrato.saldoFinanceiroAbatido`). Em tramitação ou
- * arquivada, não abate nada.
+ * assim que o pagamento é **lançado** (em tramitação ou pago), menos o que veio
+ * de NFs antigas (já abatidas ao serem lançadas — ver
+ * `ExecucaoContrato.saldoFinanceiroAbatido`). Arquivada, não abate nada.
  */
 export function valorASerAbatido(
   p: Pick<PagamentoContrato, 'status' | 'valorTotal' | 'valorPago' | 'documentos'>,
   execucoes: Pick<ExecucaoContrato, 'id' | 'valor' | 'saldoFinanceiroAbatido'>[],
 ): number {
-  if (statusDoPagamento(p) !== 'pago') return 0;
+  if (statusDoPagamento(p) === 'arquivado') return 0;
   const jaAbatido = (p.documentos ?? []).reduce((acc, d) => {
     const execucao = d.execucaoId ? execucoes.find((e) => e.id === d.execucaoId) : undefined;
     return execucao && execucao.saldoFinanceiroAbatido !== false ? acc + (execucao.valor || 0) : acc;
@@ -208,6 +208,31 @@ export function valorJaAbatido(
 ): number {
   if (p.valorAbatidoSaldo !== undefined) return p.valorAbatidoSaldo;
   return p.status === undefined ? valorASerAbatido(p, execucoes) : 0;
+}
+
+/** Um pagamento que ainda não saiu do saldo do contrato e o valor que falta descontar. */
+export interface DescontoPendente {
+  pagamento: PagamentoContrato;
+  valor: number;
+}
+
+/**
+ * Pagamentos já lançados que ainda não saíram (por inteiro) do saldo — os
+ * gravados quando o saldo só caía na fatura paga. Fica de fora quem cita uma NF
+ * que não está carregada: sem ela não dá pra saber se o valor já foi abatido.
+ */
+export function pagamentosForaDoSaldo(
+  pagamentos: PagamentoContrato[],
+  execucoes: Pick<ExecucaoContrato, 'id' | 'valor' | 'saldoFinanceiroAbatido'>[],
+): DescontoPendente[] {
+  const conhecidas = new Set(execucoes.map((e) => e.id));
+  return pagamentos
+    .filter((p) => (p.documentos ?? []).every((d) => !d.execucaoId || conhecidas.has(d.execucaoId)))
+    .map((pagamento) => ({
+      pagamento,
+      valor: Math.round((valorASerAbatido(pagamento, execucoes) - valorJaAbatido(pagamento, execucoes)) * 100) / 100,
+    }))
+    .filter(({ valor }) => valor > 0);
 }
 
 /**
@@ -270,7 +295,8 @@ export function situacaoDaNf(
 
 /**
  * NFs lançadas pelo fiscal (modelo novo) cujo pagamento ainda não foi
- * registrado como pago — o valor "comprometido" que ainda não saiu do saldo.
+ * registrado como pago (lançado ou não). Pra saber o que ainda falta sair do
+ * saldo, use `valorSemPagamentoLancado`.
  */
 export function valorAPagarDoContrato(
   contratoId: string,
@@ -286,4 +312,19 @@ export function valorAPagarDoContrato(
   return execucoes
     .filter((e) => e.contratoId === contratoId && e.saldoFinanceiroAbatido === false && !pagas.has(e.id) && !arquivadas.has(e.id))
     .reduce((acc, e) => acc + (e.valor || 0), 0);
+}
+
+/**
+ * NFs do fiscal que ainda não saíram do saldo do contrato: as que não estão em
+ * nenhum pagamento já descontado. Saldo menos isto = disponível de verdade.
+ */
+export function valorSemPagamentoLancado(
+  contratoId: string,
+  execucoes: Pick<ExecucaoContrato, 'id' | 'contratoId' | 'valor' | 'saldoFinanceiroAbatido'>[],
+  pagamentos: Pick<PagamentoContrato, 'status' | 'documentos' | 'valorAbatidoSaldo'>[],
+): number {
+  const jaDescontados = pagamentos.map((p) =>
+    statusDoPagamento(p) === 'em_tramitacao' && (p.valorAbatidoSaldo ?? 0) > 0 ? { ...p, status: 'pago' as const } : p,
+  );
+  return valorAPagarDoContrato(contratoId, execucoes, jaDescontados);
 }
