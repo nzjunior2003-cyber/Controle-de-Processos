@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 
 const updatePagamento = vi.fn().mockResolvedValue(undefined);
+const descontarPagamentosLancados = vi.fn().mockResolvedValue(undefined);
 let perfil = 'financeiro';
 const ano = new Date().getFullYear();
 
@@ -25,7 +26,7 @@ vi.mock('../../context/AppContext', () => ({
   useApp: () => ({
     usuarioAtual: { id: 'u1', nome: 'Fin', perfil },
     contratos, empenhos, pagamentos, dotacoes: [], execucoes: [], processos: [], procedimentos: [], prds: [], catalogoOrcamentario: [], salvarItemCatalogo: vi.fn(),
-    updatePagamento, addPagamento: vi.fn(), deletePagamento: vi.fn(), updateContrato: vi.fn(), updateEmpenho: vi.fn(), addEmpenho: vi.fn(), addPrd: vi.fn(),
+    updatePagamento, descontarPagamentosLancados, addPagamento: vi.fn(), deletePagamento: vi.fn(), updateContrato: vi.fn(), updateEmpenho: vi.fn(), addEmpenho: vi.fn(), addPrd: vi.fn(),
   }),
 }));
 vi.mock('../../lib/linksSeguros', () => ({ abrirLink: vi.fn() }));
@@ -65,6 +66,20 @@ describe('Financeiro: busca e lista de contratos', () => {
     expect(screen.getByText('CORREIOS')).toBeTruthy();
     fireEvent.change(busca, { target: { value: 'zzz' } });
     expect(screen.getByText('Nenhum contrato encontrado.')).toBeTruthy();
+  });
+
+  it('mostra os pagamentos ainda não descontados e só desconta com confirmação', async () => {
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir' }));
+    const botao = screen.getByRole('button', { name: 'Descontar do contrato 133/2024' });
+    fireEvent.click(botao);
+    expect(descontarPagamentosLancados).not.toHaveBeenCalled();
+    confirmar.mockReturnValue(true);
+    fireEvent.click(botao);
+    await waitFor(() => expect(descontarPagamentosLancados).toHaveBeenCalledTimes(1));
+    expect(descontarPagamentosLancados.mock.calls[0][0]).toContain('p1');
+    confirmar.mockRestore();
   });
 
   it('demandante não acessa', () => {

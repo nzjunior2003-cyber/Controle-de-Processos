@@ -26,7 +26,7 @@ import {
   saldoDoExercicio,
   statusDoPagamento,
   totaisPorMes,
-  valorAPagarDoContrato,
+  valorSemPagamentoLancado,
   valorDoPagamento,
 } from '../../lib/financeiro';
 import {
@@ -286,7 +286,7 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
   );
   const doMesEscolhido = totaisMeses.find((m) => m.mes === competencia);
   const aPagar = contratoId
-    ? valorAPagarDoContrato(contratoId, execucoes, pagamentos.filter((p) => p.id !== id))
+    ? valorSemPagamentoLancado(contratoId, execucoes, pagamentos.filter((p) => p.id !== id))
     : 0;
   const incluirNf = (x: ExecucaoContrato) => {
     if (documentos.some((d) => d.execucaoId === x.id)) return;
@@ -508,9 +508,9 @@ export default function PagamentoForm({ contratoIdInicial, embutido = false, aoT
                   <div><span className="block text-gray-400 uppercase">Fiscal suplente</span>{contrato.fiscalSuplente || '-'}</div>
                   <div><span className="block text-gray-400 uppercase">Valor global</span>{formatarMoeda(contrato.valorGlobal || 0)}</div>
                   <div>
-                    <span className="block text-gray-400 uppercase">Saldo (após pagamentos)</span>
+                    <span className="block text-gray-400 uppercase">Saldo (após pagamentos lançados)</span>
                     <strong className="text-gray-900">{formatarMoeda(contrato.saldoAtualFinanceiro ?? 0)}</strong>
-                    {aPagar > 0 && <span className="block text-amber-700">{formatarMoeda(aPagar)} a pagar</span>}
+                    {aPagar > 0 && <span className="block text-amber-700">{formatarMoeda(aPagar)} em NFs sem pagamento lançado</span>}
                   </div>
                 </div>
               </div>
